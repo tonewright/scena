@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- A see-through part, a glow and the floor's mirror leave the canvas as bright as their light is over black.
+- A frame drawn in a look that stands in for one still compiling is drawn again once that one is ready.
 - `reshaped` answers where a mesh's vertices lie once its keys moved them, for a hit test on what is drawn.
 - `scena-wire`'s `own` takes bytes handed over as well as lent, and a `Texture`'s list of pieces need not outlive the call.
 - `layer` and `layered` lay an effect over any look; `facts` are what a look tells it.

@@ -52,8 +52,13 @@ describe("a viewer", { timeout: 60_000 }, () => {
     expect(why).toMatch(/^The shading look\+broken does not compile\.\nERROR: broken's shade, line 2:.*nothing/);
   });
 
-  it("draws in the shading named meanwhile while one compiles", async () => {
+  it("draws in the shading named meanwhile while one compiles, and unasked in that one once it has", async () => {
     expect(await tried("until")).toEqual({ drawn: true, then: [255, 255, 0, 255] });
+  });
+
+  it("gives the page half a white part as bright as half its light", async () => {
+    const [red, , , alpha] = await tried("veiled");
+    expect(Math.abs((red * alpha) / 255 - 188)).toBeLessThanOrEqual(1);
   });
 
   it("refuses what it cannot draw by its name, and leaves out a mesh it does not hold", async () => {

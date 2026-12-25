@@ -63,15 +63,19 @@ vec4 mirrored() {
   return sum * mirror * exp(-below * 16.0);
 }
 
+vec3 seen(vec3 light) {
+  return tone == 1 ? scena_tone(light) : clamp(light, 0.0, 1.0);
+}
+
 void main() {
   vec4 c = drawn_at(uv);
   if (mirror > 0.0 && uv.y < ground) c += mirrored() * (1.0 - clamp(c.a, 0.0, 1.0));
-  vec3 spill = strength > 0.0 ? texture(bloom, uv).rgb * strength * mix(1.0, halo, 1.0 - clamp(c.a, 0.0, 1.0)) : vec3(0.0);
-  vec3 lit = c.rgb + spill;
-  float there = max(c.a, clamp(dot(spill, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0));
-  // The page blends what it is given as sRGB, so alpha is taken out before the curves and put back after.
-  lit /= max(there, 1e-4);
-  finished = vec4(linear_to_srgb(tone == 1 ? scena_tone(lit) : lit) * there, there);
+  float there = clamp(c.a, 0.0, 1.0);
+  vec3 spill = strength > 0.0 ? texture(bloom, uv).rgb * strength : vec3(0.0);
+  vec3 lit = seen(c.rgb / max(c.a, 1e-4) + spill) * there + seen(spill * halo) * (1.0 - there);
+  // The page blends in sRGB, which darkens a veil: it is given what light comes to over black, and alpha enough to hold it.
+  vec3 told = linear_to_srgb(lit);
+  finished = vec4(told, max(there, max(told.r, max(told.g, told.b))));
 }`;
 
 const READS = { picture: UNITS.own, bloom: UNITS.own + 1 };

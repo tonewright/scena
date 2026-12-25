@@ -123,8 +123,15 @@ export async function until() {
   const frame = framed(both(slow.material({ values: { much: [1, 1, 0] } })), { finish: { tone: false } });
   const drawn = viewer.draw(frame);
   await viewer.ready();
-  viewer.frames(() => frame);
+  await new Promise<void>((then) => viewer.drawn(then));
   return { drawn, then: await middle(viewer) };
+}
+
+export async function veiled() {
+  const viewer = opened();
+  await viewer.ready();
+  viewer.draw(framed(both(plain.material({ opacity: 0.5 })), { show: "unlit" }));
+  return middle(viewer);
 }
 
 export async function refused() {

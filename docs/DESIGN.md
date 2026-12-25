@@ -53,10 +53,13 @@ own, so a page that wants neither does not load them.
 6. **See-through is coverage.** Alpha becomes how many of a pixel's four samples are drawn, nudged across four pixels, so
    seventeen steps show and no draw is ever sorted. *Beat: sorting parts, which fails for hair and for a skirt round legs.*
 7. **A frame waits for its shaders, and the page never does.** Until what a frame wears is compiled, the picture before it
-   stays, or the look its shading names with `until`. A replaced shading is worn until its heir compiles.
+   stays, or the look its shading names with `until`. A replaced shading is worn until its heir compiles. The frame is
+   drawn again, unasked, once what stood in need not.
    What does hold the page is an upload: textures handed over all at once are copied all at once.
 8. **The picture is linear light until the last pass**, in half floats and four samples. Alpha leaves the canvas
-   multiplied, so the page behind shows through edges and glow.
+   multiplied, so the page behind shows through edges and glow. A page blends as sRGB, which darkens a veil: it is
+   given what the light comes to over black. *Beat: being told the page's colour, which tints every edge where the page is
+   a gradient.*
 9. **Refused in words.** A mesh whose arrays disagree, a value a shading never declared, a format the GPU lacks: a
    `ScenaError` names the thing and the numbers. A mesh not held is only left out, as a model still arriving is ordinary, and
    `missing` lists it.

@@ -101,8 +101,14 @@ const LINE = vertexOf(SHELL, SHELL_NEEDS);
 /** The shadings held, and the pass that draws a frame in them. */
 export class Surfaces {
   private readonly looks = new Map<string, Look>();
+  private readonly stoodIn = new Set<string>();
 
   constructor(private readonly gpu: Gpu) {}
+
+  /** Whether a shading the last frame was drawn without, in what stands in for it, can draw by now. */
+  hasHeir(): boolean {
+    return [...this.stoodIn].some((name) => this.has(name) && hasCompiled(this.look(name)));
+  }
 
   /** Hold `shading` by its name and start it compiling. One of that name goes on being worn until this one is ready. */
   hold(shading: Shading): void {
@@ -143,6 +149,7 @@ export class Surfaces {
   /** What `frame` asks of the other passes; null while a shading it wears is still compiling. */
   reads({ frame: { draws, show } }: Pick<Stage, "frame">): { reaches: boolean; closed: boolean } | null {
     let [reaches, closed] = [false, false];
+    this.stoodIn.clear();
     for (const { material } of draws) {
       const look = this.worn(material.shading);
       if (!look) return null;
@@ -223,6 +230,7 @@ export class Surfaces {
   private worn(name: string, asked: readonly string[] = []): Look | null {
     const look = this.look(name);
     if (hasCompiled(look)) return look;
+    this.stoodIn.add(name);
     if (look.before) return look.before;
     look.isReady();
     const { until } = look.shading;

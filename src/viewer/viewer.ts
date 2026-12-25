@@ -366,7 +366,7 @@ export class Viewer {
         if (!this.told.has(why)) console.error(why.message);
         this.told.add(why);
       }
-      if (this.owed) this.changed();
+      if (this.owed || this.renderer.surfaces.hasHeir()) this.changed();
       if (compiling) this.poll();
     }, 4);
   }

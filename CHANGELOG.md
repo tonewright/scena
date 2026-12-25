@@ -4,6 +4,7 @@
 
 ## Unreleased
 
+- `reshaped` answers where a mesh's vertices lie once its keys moved them, for a hit test on what is drawn.
 - `layer` and `layered` lay an effect over any look; `facts` are what a look tells it.
 - A look may colour the line round it by the texel, with `outline`.
 - `surface` is handed the light: `void surface(inout Surface s, Light l)`.

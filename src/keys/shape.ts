@@ -18,6 +18,16 @@ const APART = 1024;
 // No run is longer, so that writing part of a long key leaves the rest of it.
 const LONGEST = 8192;
 
+/** `positions` with each of `keys` added at its weight: where a mesh's vertices lie once a frame's `morphs` have moved them. */
+export function reshaped(positions: Float32Array, keys: readonly Key[], weights: ReadonlyMap<string, number>): Float32Array {
+  const out = positions.slice();
+  for (const key of keys) {
+    const weight = weights.get(key.name) ?? 0;
+    if (weight !== 0) add({ key, from: 0, to: key.vertices.length, weight }, out, 0, out.length / 3);
+  }
+  return out;
+}
+
 /** A mesh's shape keys over its rest positions, laid again only where a weight or a key's own moves changed. */
 export class Shape {
   private readonly keys: readonly Key[];
@@ -120,7 +130,7 @@ function joined<T extends Range>(ranges: readonly T[]): (Range & { of: T[] })[] 
   return out;
 }
 
-function add({ key: { vertices, deltas }, from, to, weight }: Placed, positions: Float32Array, first: number, end: number): void {
+function add({ key: { vertices, deltas }, from, to, weight }: Pick<Placed, "key" | "from" | "to" | "weight">, positions: Float32Array, first: number, end: number): void {
   for (let i = from; i < to; i++) {
     const v = vertices[i];
     if (v < first || v >= end) continue;

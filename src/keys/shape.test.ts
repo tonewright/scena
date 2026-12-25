@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Key } from "../contract/mesh.ts";
-import { Shape } from "./shape.ts";
+import { reshaped, Shape } from "./shape.ts";
 
 const COUNT = 6000;
 const rest = Float32Array.from({ length: COUNT * 3 }, (_, at) => at % 7);
@@ -22,6 +22,12 @@ describe("shape keys", () => {
     const held = worn(shape, { a: 0.5, b: 2 });
     expect([1, 3, 4, 5].map((v) => held[v * 3] - rest[v * 3])).toEqual([0.5, 20.5, 20, 0]);
     expect(worn(shape, {}, held)).toEqual(rest);
+  });
+
+  it("are laid over a caller's own positions as the GPU has them", () => {
+    const keys = [key("a", [1, 2, 3], 1), key("b", [4, 3], 10)];
+    const weights = { a: 0.5, b: 2 };
+    expect(reshaped(rest, keys, new Map(Object.entries(weights)))).toEqual(worn(new Shape(rest, faces, keys), weights));
   });
 
   it("send only the vertices a changed weight reaches", () => {

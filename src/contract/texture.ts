@@ -7,7 +7,7 @@ export type Channel = 0 | 1 | 2 | 3;
 /** A rectangle of texels. */
 export type Rect = { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
 
-/** A texture's bytes and how they are read. A file read two ways is held twice, under two names. */
+/** A texture's bytes, the caller's again once handed over, and how they are read. A file read two ways is held twice, under two names. */
 export type Texture = {
   readonly format: Format;
   /** The size of the largest level in `data`. */

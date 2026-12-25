@@ -74,7 +74,7 @@ export class Textures {
   put(key: string, texture: Texture): void {
     this.checked(key, texture);
     this.waiting.delete(key);
-    if (isFolded(texture) && !this.fold.ready) this.waiting.set(key, texture);
+    if (isFolded(texture) && !this.fold.ready) this.waiting.set(key, { ...texture, data: texture.data.slice() });
     else this.hold(key, texture);
   }
 

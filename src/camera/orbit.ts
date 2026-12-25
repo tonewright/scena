@@ -26,7 +26,8 @@ export const THREE_QUARTER = FRONT + 0.35;
 export const SIDE = FRONT + Math.PI / 2;
 export const BACK = FRONT + Math.PI;
 
-const FIELD = Math.PI / 4;
+/** How much is seen from the bottom of a view to its top, in radians. */
+export const FIELD = Math.PI / 4;
 const HALF = Math.tan(FIELD / 2);
 const LEVEL = 0.18;
 // At the pole the up axis and the view are one line.

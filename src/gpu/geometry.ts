@@ -1,32 +1,14 @@
 import { ScenaError } from "../contract/error.ts";
-import type { Axis, Key, KeyRun, Mesh, Space } from "../contract/mesh.ts";
+import type { Key, KeyRun, Mesh, Space } from "../contract/mesh.ts";
+import { standing } from "../contract/stands.ts";
 import { ATTRIBUTES, BONES_A_ROW } from "../glsl/chunks.ts";
 import { UNITS } from "../glsl/units.ts";
 import { Shape } from "../keys/shape.ts";
 import { boxOf, moved, type Box } from "../math/box.ts";
 import { multiply, type Mat4 } from "../math/matrix.ts";
-import { cross, scaled, type Vec3 } from "../math/vector.ts";
 import type { Gpu } from "./gpu.ts";
 
-const ALONG: Record<Axis, Vec3> = { "+x": [1, 0, 0], "-x": [-1, 0, 0], "+y": [0, 1, 0], "-y": [0, -1, 0], "+z": [0, 0, 1], "-z": [0, 0, -1] };
-
 let changes = 0;
-const stood = new Map<string, Mat4>();
-
-/** What turns a mesh's numbers into Scena's space, Z up, facing +Y, right-handed: one matrix for all that keep alike. */
-export function standing(space: Space): Mat4 {
-  const alike = `${space.up} ${space.facing} ${space.hand}`;
-  let stands = stood.get(alike);
-  if (!stands) stood.set(alike, (stands = turned(space)));
-  return stands;
-}
-
-function turned(space: Space): Mat4 {
-  const [up, facing] = [ALONG[space.up], ALONG[space.facing]];
-  if (up.every((n, axis) => Math.abs(n) === Math.abs(facing[axis]))) throw new ScenaError(`A mesh cannot face ${space.facing} with ${space.up} up.`);
-  const side = scaled(cross(facing, up), space.hand === "left" ? -1 : 1);
-  return new Float32Array([side[0], facing[0], up[0], 0, side[1], facing[1], up[1], 0, side[2], facing[2], up[2], 0, 0, 0, 0, 1]);
-}
 
 /** One mesh on the GPU: its buffers, its shape keys as they are worn, and its pose. */
 export class Geometry {

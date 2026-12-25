@@ -5,6 +5,7 @@ export { layer, layered, MOST_TEXTURES, shading, type Coverage, type Facts, type
 export { plain, STUDIO } from "./shadings/plain.ts";
 
 export { GLTF, SCENA, type Axis, type Key, type KeyRun, type Mesh, type Space } from "./contract/mesh.ts";
+export { stood } from "./contract/stands.ts";
 export { reshaped } from "./keys/shape.ts";
 export type { Channel, Format, Rect, Texture } from "./contract/texture.ts";
 export type { Beam, Camera, Draw, Finish, Frame, Heat, Light, Lines, Outline, Overlay } from "./contract/frame.ts";

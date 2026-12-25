@@ -1,8 +1,8 @@
 import { expect, it } from "vitest";
 
-import { GLTF, SCENA, type Space } from "../contract/mesh.ts";
+import { GLTF, SCENA, type Space } from "./mesh.ts";
 import { apply, IDENTITY, mirrors } from "../math/matrix.ts";
-import { standing } from "./geometry.ts";
+import { standing, stood } from "./stands.ts";
 
 it("a mesh of any space stands up, facing the front, mirrored only where its hand is the other", () => {
   expect(standing(SCENA)).toEqual(IDENTITY);
@@ -13,5 +13,6 @@ it("a mesh of any space stands up, facing the front, mirrored only where its han
     expect(apply(m, [...facing])).toEqual([0, 1, 0, 1]);
     expect(mirrors(m)).toBe(side);
   }
+  expect(stood(left, { min: [1, 0, -3], max: [2, 5, 0] })).toEqual({ min: [-2, 0, 0], max: [-1, 3, 5] });
   expect(() => standing({ ...GLTF, facing: "-y" })).toThrow("cannot face -y with +y up");
 });

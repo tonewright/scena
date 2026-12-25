@@ -1,0 +1,134 @@
+import { ScenaError } from "../contract/error.ts";
+import { ATTRIBUTES, TRIANGLE } from "../glsl/chunks.ts";
+import { UNITS } from "../glsl/units.ts";
+import { Program, type Source } from "./program.ts";
+
+/**
+ * A WebGL2 context and what is known to be bound in it, so that nothing is bound twice. Everything drawn goes through
+ * one of these; what binds past it leaves it wrong.
+ */
+export class Gpu {
+  /** Samples a pixel of a target that takes several, 4 at most: past it the edges look the same. */
+  readonly samples: number;
+  readonly anisotropy: number;
+  /** What a run of a uniform buffer starts on a multiple of, in bytes. */
+  readonly alignment: number;
+  /** The most bytes one uniform block may take. */
+  readonly block: number;
+  private readonly aside: boolean;
+  private readonly bound: (WebGLTexture | null | undefined)[] = [];
+  private readonly compiling = new Set<Program>();
+  private vao: WebGLVertexArrayObject | null = null;
+  private program: Program | null = null;
+  private front = 0;
+  private readonly empty: WebGLVertexArrayObject;
+
+  constructor(readonly gl: WebGL2RenderingContext) {
+    if (!gl.getExtension("EXT_color_buffer_float")) throw new ScenaError("This GPU cannot draw into a buffer of floats, which Scena finishes its picture in.");
+    // Asking for it is what lets a driver compile on threads of its own.
+    this.aside = gl.getExtension("KHR_parallel_shader_compile") !== null;
+    this.samples = Math.min(gl.getParameter(gl.MAX_SAMPLES) as number, 4);
+    const slanted = gl.getExtension("EXT_texture_filter_anisotropic");
+    this.anisotropy = slanted ? Math.min(16, gl.getParameter(slanted.MAX_TEXTURE_MAX_ANISOTROPY_EXT) as number) : 1;
+    this.alignment = gl.getParameter(gl.UNIFORM_BUFFER_OFFSET_ALIGNMENT) as number;
+    this.block = gl.getParameter(gl.MAX_UNIFORM_BLOCK_SIZE) as number;
+    this.empty = gl.createVertexArray();
+    // What a mesh without an attribute reads, held by the context: white for a colour, and whole numbers for the bones,
+    // or every draw is an INVALID_OPERATION.
+    gl.vertexAttrib4f(ATTRIBUTES.colour, 1, 1, 1, 1);
+    for (const at of [ATTRIBUTES.normal, ATTRIBUTES.uv, ATTRIBUTES.uv2, ATTRIBUTES.tangent, ATTRIBUTES.weights, ATTRIBUTES.weights2]) gl.vertexAttrib4f(at, 0, 0, 0, 0);
+    for (const at of [ATTRIBUTES.joints, ATTRIBUTES.joints2]) gl.vertexAttribI4ui(at, 0, 0, 0, 0);
+    gl.enable(gl.DEPTH_TEST);
+  }
+
+  /** Start a program compiling. */
+  compile(source: Source): Program {
+    const program = new Program(this.gl, source);
+    this.compiling.add(program);
+    return program;
+  }
+
+  /** Take up every program the driver is done with, or one where it cannot say; whether any is still compiling. */
+  settle(): boolean {
+    for (const program of this.compiling) {
+      if (!program.done(this.aside)) continue;
+      program.settle();
+      this.program = null;
+      this.compiling.delete(program);
+      if (!this.aside) break;
+    }
+    return this.compiling.size > 0;
+  }
+
+  /** Forget a program, compiled or not. */
+  drop(program: Program): void {
+    this.compiling.delete(program);
+    if (this.program === program) this.program = null;
+    program.dispose();
+  }
+
+  use(program: Program): void {
+    if (this.program === program) return;
+    program.use();
+    this.program = program;
+  }
+
+  bind(unit: number, texture: WebGLTexture | null): void {
+    if (this.bound[unit] === texture) return;
+    this.gl.activeTexture(this.gl.TEXTURE0 + unit);
+    this.gl.bindTexture(this.gl.TEXTURE_2D, texture);
+    this.bound[unit] = texture;
+  }
+
+  /** Bind a texture where no pass reads, to write to it. */
+  edit(texture: WebGLTexture | null): void {
+    this.bind(UNITS.spare, texture);
+    this.gl.activeTexture(this.gl.TEXTURE0 + UNITS.spare);
+  }
+
+  /** Let go of a texture, wherever it is bound. */
+  forget(texture: WebGLTexture): void {
+    this.bound.forEach((one, unit) => {
+      if (one === texture) this.bound[unit] = null;
+    });
+    this.gl.deleteTexture(texture);
+  }
+
+  array(vao: WebGLVertexArrayObject | null): void {
+    if (this.vao === vao) return;
+    this.gl.bindVertexArray(vao);
+    this.vao = vao;
+  }
+
+  /** Which winding faces the eye. */
+  facing(winding: number): void {
+    if (this.front !== winding) this.gl.frontFace(winding);
+    this.front = winding;
+  }
+
+  /** Point the draws that follow at `target`, or at the canvas. */
+  onto(target: WebGLFramebuffer | null, width: number, height: number): void {
+    this.gl.bindFramebuffer(this.gl.FRAMEBUFFER, target);
+    this.gl.viewport(0, 0, width, height);
+  }
+
+  /** Draw over the whole target with `program`, made with `TRIANGLE`, depth left alone. */
+  cover(program: Program): void {
+    const gl = this.gl;
+    this.use(program);
+    this.array(this.empty);
+    gl.disable(gl.DEPTH_TEST);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.enable(gl.DEPTH_TEST);
+  }
+
+  dispose(): void {
+    this.array(null);
+    this.gl.deleteVertexArray(this.empty);
+  }
+}
+
+/** A program over the whole target, by its fragment shader. */
+export function covering(name: string, fragment: string, samplers: Readonly<Record<string, number>>): Source {
+  return { name, vertex: TRIANGLE, fragment, samplers };
+}

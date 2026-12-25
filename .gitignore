@@ -1,0 +1,24 @@
+# Builds, and what a person keeps here unshared
+/target/
+/tools/checks/target/
+/node_modules/
+/dist/
+/local/
+
+# A run's output stays on the machine that made it
+*.log
+*.log.*
+*.dmp
+*.exe
+*.dll
+*.pdb
+/tests/pictures/told/
+
+# Machine settings
+/.vscode/
+/.idea/
+.env
+.env.*
+.claude/settings.local.json
+.DS_Store
+Thumbs.db

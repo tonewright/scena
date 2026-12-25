@@ -1,0 +1,151 @@
+import type { Frame, Overlay } from "../contract/frame.ts";
+import type { Shading } from "../contract/shading.ts";
+import { Geometry } from "../gpu/geometry.ts";
+import { Gpu } from "../gpu/gpu.ts";
+import { read } from "../gpu/target.ts";
+import { Textures } from "../gpu/textures.ts";
+import { centreOf } from "../math/box.ts";
+import { apply, IDENTITY, multiply } from "../math/matrix.ts";
+import { Finisher } from "../passes/finish.ts";
+import { Heats } from "../passes/heat.ts";
+import { LineSets } from "../passes/lines.ts";
+import { Memo } from "../passes/memo.ts";
+import { Outlines } from "../passes/outline.ts";
+import { areReady, type Pass } from "../passes/pass.ts";
+import { Picker } from "../passes/pick.ts";
+import { Relief } from "../passes/relief.ts";
+import { Shadow, toShadow } from "../passes/shadow.ts";
+import { stage, type Stage } from "../passes/stage.ts";
+import { Surfaces } from "../passes/surface.ts";
+import { View } from "../passes/view.ts";
+
+/** The drawing buffer's size, and how many of its pixels a CSS pixel is. */
+export type Buffer = { readonly width: number; readonly height: number; readonly scale: number };
+
+/** Everything one context holds, and the order the passes draw in. */
+export class Renderer {
+  readonly gpu: Gpu;
+  readonly textures: Textures;
+  readonly surfaces: Surfaces;
+  readonly meshes = new Map<string, Geometry>();
+  private readonly view: View;
+  private readonly shadow: Shadow;
+  private readonly relief: Relief;
+  private readonly outlines: Outlines;
+  private readonly heats: Heats;
+  private readonly finisher: Finisher;
+  private readonly lines: LineSets;
+  private readonly picker: Picker;
+  /** Every pass, for what is asked of all of them. */
+  private readonly passes: readonly Pass[];
+  private readonly memo = new Memo();
+  private made = { shadow: false, relief: false };
+  private last: Stage | null = null;
+
+  constructor(private readonly gl: WebGL2RenderingContext, shadings: Iterable<Shading>) {
+    this.gpu = new Gpu(gl);
+    this.view = new View(this.gpu);
+    this.textures = new Textures(this.gpu);
+    this.finisher = new Finisher(this.gpu);
+    this.shadow = new Shadow(this.gpu);
+    this.relief = new Relief(this.gpu);
+    this.outlines = new Outlines(this.gpu);
+    this.heats = new Heats(this.gpu);
+    this.lines = new LineSets(this.gpu);
+    this.picker = new Picker(this.gpu);
+    this.passes = [this.finisher, this.shadow, this.relief, this.outlines, this.heats, this.lines, this.picker];
+    this.surfaces = new Surfaces(this.gpu);
+    for (const one of shadings) this.surfaces.hold(one);
+  }
+
+  /** Take up what has compiled; whether anything still is. */
+  settle(): boolean {
+    return this.gpu.settle();
+  }
+
+  hold(name: string, mesh: Geometry): void {
+    this.drop(name);
+    this.meshes.set(name, mesh);
+  }
+
+  drop(name: string): void {
+    this.meshes.get(name)?.dispose();
+    this.meshes.delete(name);
+    this.last = null;
+  }
+
+  /** Draw `frame` on the canvas; false, and nothing drawn, while a program it needs is still compiling. */
+  draw(frame: Frame, size: Buffer): boolean {
+    const wanted = this.surfaces.reads({ frame });
+    if (!wanted || !this.textures.settle()) return false;
+    const { gl, gpu, textures } = this;
+    const lit = frame.show === undefined;
+    const outlined = lit && frame.outline !== undefined;
+    const inked = outlined && frame.outline?.inside !== false;
+    const over = (kind: Overlay["kind"]) => frame.over?.some((one) => one.kind === kind) ?? false;
+    if (!areReady([
+      this.finisher,
+      ...(wanted.reaches ? [this.shadow] : []),
+      ...(wanted.closed || inked ? [this.relief] : []),
+      ...(outlined ? [this.outlines] : []),
+      ...(over("heat") ? [this.heats] : []),
+      ...(over("lines") ? [this.lines] : []),
+    ])) return false;
+    textures.refresh();
+    const now = stage(gl, frame, this.meshes, size);
+    if (!this.memo.holds(now, textures)) this.made = { shadow: false, relief: false };
+
+    const shadowed = wanted.reaches && now.radius > 0;
+    const relieved = (wanted.closed || inked) && now.items.length > 0;
+    this.view.send(now, shadowed ? toShadow(now.centre, now.radius, frame.light.key.to) : IDENTITY, shadowed, relieved);
+    if (shadowed && !this.made.shadow) this.shadow.draw(now, textures);
+    if (relieved && !this.made.relief) this.relief.draw(now, textures);
+    this.made = { shadow: this.made.shadow || shadowed, relief: this.made.relief || relieved };
+
+    this.finisher.begin(size.width, size.height);
+    this.shadow.bind();
+    this.relief.bindClosed();
+    this.finisher.covering(() => {
+      this.surfaces.draw(now, textures);
+      if (outlined) this.outlines.draw(now, textures);
+    });
+    if (inked && relieved && frame.outline) this.relief.ink(frame.outline);
+    this.heats.draw(now, this.meshes, textures);
+    this.finisher.end(lit ? (frame.finish ?? {}) : { tone: false }, groundOf(now));
+    this.lines.draw(now, this.meshes);
+    gpu.array(null);
+    this.last = now;
+    return true;
+  }
+
+  /** Whether what a frame may ask for can be drawn: the passes most have, or `all`, overlays and picks among them. */
+  isReady(all: boolean): boolean {
+    return areReady(all ? this.passes : [this.finisher, this.shadow, this.relief, this.outlines]) && this.textures.settle();
+  }
+
+  /** The `id` of the draw at a pixel of the last frame, from its top left. */
+  pick(x: number, y: number): Promise<number | null> {
+    const { last } = this;
+    if (!last || x < 0 || y < 0 || x >= last.width || y >= last.height) return Promise.resolve(null);
+    return this.picker.pick(last, this.textures, x, last.height - 1 - y);
+  }
+
+  /** The pixels of the frame just drawn, which must be asked for before the page is shown it. */
+  pixels({ width, height }: Buffer): Promise<Uint8Array | null> {
+    this.gpu.onto(null, width, height);
+    return read(this.gl, 0, 0, width, height);
+  }
+
+  dispose(): void {
+    for (const name of [...this.meshes.keys()]) this.drop(name);
+    for (const one of [this.surfaces, ...this.passes, this.textures, this.view, this.gpu]) one.dispose();
+  }
+}
+
+/** How high up the picture the floor is, under the middle of all that is drawn. */
+function groundOf({ box, frame: { camera } }: Stage): number {
+  if (!box) return 0;
+  const [x, y] = centreOf(box);
+  const [, up, , w] = apply(multiply(camera.projection, camera.view), [x, y, box.min[2]]);
+  return w > 1e-6 ? Math.min(Math.max((up / w) * 0.5 + 0.5, 0), 1) : 0;
+}

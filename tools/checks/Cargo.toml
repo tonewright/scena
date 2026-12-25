@@ -1,0 +1,19 @@
+[package]
+name = "checks"
+version = "0.0.0"
+edition = "2021"
+description = "The rules of CLAUDE.md a machine can hold, by Metronome"
+license = "GPL-3.0-or-later"
+publish = false
+
+[workspace]
+
+[dev-dependencies]
+metronome = { git = "https://github.com/tonewright/metronome", rev = "1ccb1468608e3b721d56a9774759d2e5586076bf" }
+
+[[test]]
+name = "rules"
+path = "rules.rs"
+
+[profile.dev]
+opt-level = 1

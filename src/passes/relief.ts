@@ -1,0 +1,176 @@
+import type { Outline } from "../contract/frame.ts";
+import { covering, type Gpu } from "../gpu/gpu.ts";
+import type { Program } from "../gpu/program.ts";
+import { picture, targetOf } from "../gpu/target.ts";
+import type { Textures } from "../gpu/textures.ts";
+import { COVERAGE, HEAD, NORMAL, VIEW, vertexOf } from "../glsl/chunks.ts";
+import { UNITS } from "../glsl/units.ts";
+import type { Pass } from "./pass.ts";
+import { drawEach, type Stage } from "./stage.ts";
+
+const FACING = `${HEAD}
+in vec3 scena_eye;
+in vec3 scena_facing;
+in vec2 scena_uv;
+${COVERAGE}
+${NORMAL}
+out vec4 faced;
+
+void main() {
+  vec3 normal = scena_normal();
+  if (scena_covered(scena_uv) < 0.5) discard;
+  faced = vec4(normal * 0.5 + 0.5, 1.0);
+}`;
+
+const READ = `${HEAD}${VIEW}
+in vec2 uv;
+uniform sampler2D normals;
+uniform sampler2D depths;
+
+float far(vec2 at) {
+  return -scena_projection[3].z / (texture(depths, at).r * 2.0 - 1.0 + scena_projection[2].z);
+}
+
+vec3 eye_at(vec2 at, float z) {
+  return vec3((at * 2.0 - 1.0 + scena_projection[2].xy) * -z / vec2(scena_projection[0].x, scena_projection[1].y), z);
+}
+
+vec4 facing(vec2 at) {
+  vec4 n = texture(normals, at);
+  return vec4(n.xyz * 2.0 - 1.0, n.w);
+}`;
+
+const CLOSED = `${READ}
+out vec4 closed;
+
+const int TAPS = 12;
+// How far it looks, as a share of the picture.
+const float SPREAD = 0.07;
+// How far above its own plane a neighbour must rise: without it a flat surface closes itself.
+const float LEAST = 0.05;
+
+void main() {
+  vec4 here = facing(uv);
+  closed = vec4(0.0);
+  if (here.w < 0.5) return;
+  vec3 n = normalize(here.xyz);
+  float z = far(uv);
+  vec3 p = eye_at(uv, z);
+  float reach = 2.0 * SPREAD * -z / scena_projection[1].y;
+  float sum = 0.0;
+  for (int i = 0; i < TAPS; i++) {
+    float turn = float(i) * 2.39996;
+    vec2 at = uv + vec2(cos(turn), sin(turn)) * sqrt((float(i) + 0.5) / float(TAPS)) * SPREAD;
+    if (facing(at).w < 0.5) continue;
+    vec3 d = eye_at(at, far(at)) - p;
+    float away = length(d);
+    if (away > 1e-6) sum += max(dot(n, d / away) - LEAST, 0.0) * (1.0 - smoothstep(reach, reach * 2.0, away));
+  }
+  closed = vec4(sum / float(TAPS));
+}`;
+
+const INK = `${READ}
+uniform sampler2D closed;
+uniform vec4 line;
+out vec4 ink;
+
+const float BREAK = 0.012;
+const float FOLD = 0.35;
+
+void main() {
+  vec4 here = facing(uv);
+  if (here.w < 0.5) discard;
+  vec3 n = normalize(here.xyz);
+  float z = far(uv);
+  vec2 dx = vec2(1.0 / scena_size.x, 0.0), dy = vec2(0.0, 1.0 / scena_size.y);
+  vec4 left = facing(uv - dx), right = facing(uv + dx), below = facing(uv - dy), above = facing(uv + dy);
+  float edge = 0.0;
+  if (min(min(left.w, right.w), min(below.w, above.w)) >= 0.5) {
+    float curve = abs(far(uv - dx) + far(uv + dx) - 2.0 * z) + abs(far(uv - dy) + far(uv + dy) - 2.0 * z);
+    float bend = 4.0 - dot(n, normalize(left.xyz)) - dot(n, normalize(right.xyz)) - dot(n, normalize(below.xyz)) - dot(n, normalize(above.xyz));
+    edge = max(smoothstep(BREAK, BREAK * 3.0, curve / -z), smoothstep(FOLD, FOLD * 3.0, bend));
+  }
+  float much = clamp(texture(closed, uv).r * 0.45 + edge * 0.85, 0.0, 1.0);
+  ink = vec4(line.rgb * much, much);
+}`;
+
+const READS = { normals: UNITS.own, depths: UNITS.own + 1, closed: UNITS.occlusion };
+
+type Buffers = { width: number; height: number; textures: WebGLTexture[]; faced: WebGLFramebuffer; shut: WebGLFramebuffer };
+
+/** How the shape lies before the eye, how closed in each pixel is, and the lines its folds draw. */
+export class Relief implements Pass {
+  readonly programs: readonly Program[];
+  private readonly faces: Program;
+  private readonly closes: Program;
+  private readonly inks: Program;
+  private buffers: Buffers | null = null;
+
+  constructor(private readonly gpu: Gpu) {
+    this.faces = gpu.compile({ name: "The relief", vertex: vertexOf(), fragment: FACING });
+    this.closes = gpu.compile(covering("The occlusion", CLOSED, READS));
+    this.inks = gpu.compile(covering("The inner lines", INK, READS));
+    this.programs = [this.faces, this.closes, this.inks];
+  }
+
+  /** Draw the shape and work out the occlusion, left where a shading reads it. */
+  draw(stage: Stage, textures: Textures): void {
+    const { gpu } = this;
+    const { gl } = gpu;
+    const { width, height } = stage;
+    const { faced, shut } = this.sized(width, height);
+    gpu.onto(faced, width, height);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    drawEach(gpu, textures, this.faces, stage.items);
+    gpu.onto(shut, width, height);
+    this.bind();
+    gpu.cover(this.closes);
+  }
+
+  /** Lay the inner lines over the target bound now. */
+  ink({ colour: [r, g, b] }: Outline): void {
+    const { gl } = this.gpu;
+    this.bind();
+    this.gpu.use(this.inks);
+    this.inks.vec4("line", [r, g, b, 1]);
+    gl.enable(gl.BLEND);
+    gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+    this.gpu.cover(this.inks);
+    gl.disable(gl.BLEND);
+  }
+
+  /** Put the occlusion where a shading reads it. */
+  bindClosed(): void {
+    if (this.buffers) this.gpu.bind(UNITS.occlusion, this.buffers.textures[2]);
+  }
+
+  dispose(): void {
+    this.release();
+    for (const program of this.programs) this.gpu.drop(program);
+  }
+
+  private bind(): void {
+    if (!this.buffers) return;
+    this.gpu.bind(READS.normals, this.buffers.textures[0]);
+    this.gpu.bind(READS.depths, this.buffers.textures[1]);
+    this.bindClosed();
+  }
+
+  private sized(width: number, height: number): Buffers {
+    if (this.buffers?.width === width && this.buffers.height === height) return this.buffers;
+    this.release();
+    const { gpu } = this;
+    const { gl } = gpu;
+    const [normals, depths, closed] = [gl.RGBA8, gl.DEPTH_COMPONENT24, gl.R8].map((format) => picture(gpu, format, width, height, gl.NEAREST));
+    return (this.buffers = { width, height, textures: [normals, depths, closed], faced: targetOf(gpu, normals, depths), shut: targetOf(gpu, closed) });
+  }
+
+  private release(): void {
+    if (!this.buffers) return;
+    this.gpu.gl.deleteFramebuffer(this.buffers.faced);
+    this.gpu.gl.deleteFramebuffer(this.buffers.shut);
+    for (const texture of this.buffers.textures) this.gpu.forget(texture);
+    this.buffers = null;
+  }
+}

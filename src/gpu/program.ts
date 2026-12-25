@@ -1,0 +1,131 @@
+import { ScenaError } from "../contract/error.ts";
+import { BLOCKS, UNITS } from "../glsl/units.ts";
+
+const COMPLETION = 0x91b1;
+
+const BLOCK_NAMES = { scena_View: BLOCKS.view, scena_Material: BLOCKS.material, scena_Scene: BLOCKS.scene } as const;
+
+const SAMPLERS: Readonly<Record<string, number>> = {
+  scena_base: UNITS.base, scena_cut: UNITS.cut, scena_shadow: UNITS.shadow, scena_occlusion: UNITS.occlusion, scena_shown: UNITS.shown, scena_pose: UNITS.pose,
+};
+
+/** A shader's text and what is read from which unit, before it is a program. */
+export type Source = { readonly name: string; readonly vertex: string; readonly fragment: string; readonly samplers?: Readonly<Record<string, number>>; /** What a driver calls each source, by its number. */ readonly parts?: readonly string[] };
+
+/**
+ * A program that compiles beside the page: nothing of it is asked for until the driver says it is done, as asking waits.
+ * A number set again to what it was is not sent.
+ */
+export class Program {
+  private readonly made: WebGLProgram;
+  private shaders: WebGLShader[];
+  private readonly places = new Map<string, WebGLUniformLocation | null>();
+  private readonly sent = new Map<string, number>();
+  /** Why it did not compile; null while it might. */
+  failed: ScenaError | null = null;
+  ready = false;
+
+  constructor(private readonly gl: WebGL2RenderingContext, private readonly source: Source) {
+    this.made = gl.createProgram();
+    this.shaders = [[gl.VERTEX_SHADER, source.vertex], [gl.FRAGMENT_SHADER, source.fragment]].map(([kind, text]) => {
+      const shader = gl.createShader(kind as number);
+      if (!shader) throw new ScenaError("The GPU refused a shader: its context may be lost.");
+      gl.shaderSource(shader, text as string);
+      gl.compileShader(shader);
+      gl.attachShader(this.made, shader);
+      return shader;
+    });
+    gl.linkProgram(this.made);
+  }
+
+  /** Whether the driver is done, without waiting for it; `aside` says it can be asked so. */
+  done(aside: boolean): boolean {
+    return this.ready || this.failed !== null || !aside || this.gl.getProgramParameter(this.made, COMPLETION) === true;
+  }
+
+  /** Wait for the driver, then point the program at its blocks and units. Once. */
+  settle(): void {
+    if (this.ready || this.failed) return;
+    const { gl, made } = this;
+    if (!gl.getProgramParameter(made, gl.LINK_STATUS)) this.failed = this.complaint();
+    for (const shader of this.shaders) gl.deleteShader(shader);
+    this.shaders = [];
+    if (this.failed) return;
+    gl.useProgram(made);
+    for (const [name, unit] of Object.entries({ ...SAMPLERS, ...this.source.samplers })) gl.uniform1i(gl.getUniformLocation(made, name), unit);
+    for (const [name, at] of Object.entries(BLOCK_NAMES)) {
+      const block = gl.getUniformBlockIndex(made, name);
+      if (block !== gl.INVALID_INDEX) gl.uniformBlockBinding(made, block, at);
+    }
+    this.ready = true;
+  }
+
+  use(): void {
+    this.gl.useProgram(this.made);
+  }
+
+  int(name: string, value: number): void {
+    if (this.fresh(name, value)) this.gl.uniform1i(this.at(name), value);
+  }
+
+  float(name: string, value: number): void {
+    if (this.fresh(name, value)) this.gl.uniform1f(this.at(name), value);
+  }
+
+  ivec2(name: string, x: number, y: number): void {
+    this.gl.uniform2i(this.at(name), x, y);
+  }
+
+  ivec4(name: string, x: number, y: number, z: number, w: number): void {
+    this.gl.uniform4i(this.at(name), x, y, z, w);
+  }
+
+  vec2(name: string, x: number, y: number): void {
+    this.gl.uniform2f(this.at(name), x, y);
+  }
+
+  vec4(name: string, [x, y, z, w]: readonly [number, number, number, number]): void {
+    this.gl.uniform4f(this.at(name), x, y, z, w);
+  }
+
+  mat3(name: string, value: Float32Array): void {
+    this.gl.uniformMatrix3fv(this.at(name), false, value);
+  }
+
+  mat4(name: string, value: Float32Array): void {
+    this.gl.uniformMatrix4fv(this.at(name), false, value);
+  }
+
+  dispose(): void {
+    for (const shader of this.shaders) this.gl.deleteShader(shader);
+    this.gl.deleteProgram(this.made);
+  }
+
+  private fresh(name: string, value: number): boolean {
+    if (this.sent.get(name) === value) return false;
+    this.sent.set(name, value);
+    return true;
+  }
+
+  private at(name: string): WebGLUniformLocation | null {
+    let place = this.places.get(name);
+    if (place === undefined) this.places.set(name, (place = this.gl.getUniformLocation(this.made, name)));
+    return place;
+  }
+
+  private complaint(): ScenaError {
+    const { gl, made, source } = this;
+    if (gl.isContextLost()) return new ScenaError("The GPU let go of this page while a shader compiled.");
+    const bad = this.shaders.find((shader) => !gl.getShaderParameter(shader, gl.COMPILE_STATUS));
+    const log = (bad ? gl.getShaderInfoLog(bad) : gl.getProgramInfoLog(made)) ?? "";
+    const told = log.replace(/\0/g, "").trim().replace(/^(ERROR|WARNING): (\d+):(\d+):/gm, (_, kind: string, part: string, line: string) => `${kind}: ${source.parts?.[Number(part)] ?? "shader"}, line ${line}:`);
+    return new ScenaError(`${source.name} does not compile.\n${told}`);
+  }
+}
+
+/** Whether every one of `programs` can draw; throws why where one never will. */
+export function areAllReady(programs: readonly Program[]): boolean {
+  const broken = programs.find(({ failed }) => failed);
+  if (broken?.failed) throw broken.failed;
+  return programs.every(({ ready }) => ready);
+}

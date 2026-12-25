@@ -1,0 +1,4 @@
+* text=auto eol=lf
+DECISIONS.md merge=union
+*.png binary
+*.bin binary

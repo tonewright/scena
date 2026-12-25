@@ -1,0 +1,54 @@
+import { describe, expect, it } from "vitest";
+
+import type { Key } from "../contract/mesh.ts";
+import { Shape } from "./shape.ts";
+
+const COUNT = 6000;
+const rest = Float32Array.from({ length: COUNT * 3 }, (_, at) => at % 7);
+const faces = { normals: new Int8Array(COUNT * 4).fill(1), tangents: new Int8Array(COUNT * 4).fill(2) };
+const key = (name: string, vertices: readonly number[], by: number, facing?: number): Key => ({
+  name, vertices: Uint32Array.from(vertices), deltas: new Float32Array(vertices.length * 3).fill(by), facing: facing === undefined ? undefined : new Int8Array(vertices.length * 8).fill(facing),
+});
+
+/** The rest with every run laid over it, as the GPU holds it. */
+function worn(shape: Shape, weights: Record<string, number>, onto: Float32Array = rest.slice()): Float32Array {
+  for (const { first, positions } of shape.at(new Map(Object.entries(weights)))) onto.set(positions, first * 3);
+  return onto;
+}
+
+describe("shape keys", () => {
+  it("add up over the rest, and leave it as it was at no weight", () => {
+    const shape = new Shape(rest, faces, [key("a", [1, 2, 3], 1), key("b", [3, 4], 10)]);
+    const held = worn(shape, { a: 0.5, b: 2 });
+    expect([1, 3, 4, 5].map((v) => held[v * 3] - rest[v * 3])).toEqual([0.5, 20.5, 20, 0]);
+    expect(worn(shape, {}, held)).toEqual(rest);
+  });
+
+  it("send only the vertices a changed weight reaches", () => {
+    const shape = new Shape(rest, faces, [key("low", [0, 1], 1), key("high", [5000, 5001], 1), key("split", [10, 4000], 1)]);
+    const sent = (weights: Record<string, number>) => shape.at(new Map(Object.entries(weights))).map(({ first, positions }) => [first, positions.length / 3]);
+    expect(sent({ low: 1 })).toEqual([[0, 2]]);
+    expect(sent({ low: 1 })).toEqual([]);
+    expect(sent({ low: 1, high: 1 })).toEqual([[5000, 2]]);
+    expect(sent({ low: 1, high: 1, split: 1 })).toEqual([[10, 1], [4000, 1]]);
+  });
+
+  it("turn what they move at any weight, and turn it back", () => {
+    const shape = new Shape(rest, faces, [key("a", [1, 2], 1, 9)]);
+    const [{ facing }] = shape.at(new Map([["a", 0.1]]));
+    expect([[...facing!.normals], [...facing!.tangents]]).toEqual([Array(8).fill(9), Array(8).fill(9)]);
+    expect([...shape.at(new Map())[0].facing!.tangents]).toEqual(Array(8).fill(2));
+  });
+
+  it("are laid again where one was written again, and only there", () => {
+    const long = Array.from({ length: 5000 }, (_, at) => at);
+    const shape = new Shape(rest, faces, [key("cloth", long, 0), key("far", [5900], 1)]);
+    worn(shape, { cloth: 1, far: 1 });
+    shape.write("cloth", { from: 2, deltas: new Float32Array([7, 7, 7]) });
+    const again = shape.at(new Map([["cloth", 1], ["far", 1]]));
+    expect(again.map(({ first }) => first)).toEqual([0]);
+    expect(again[0].positions[6] - rest[6]).toBe(7);
+    expect(() => shape.write("cloth", { from: 4999, deltas: new Float32Array(6) })).toThrow("has 5000 moves, and 4999 to 5001");
+    expect(() => shape.write("none", { from: 0, deltas: new Float32Array(3) })).toThrow("No key is named none");
+  });
+});

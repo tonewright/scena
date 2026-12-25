@@ -1,0 +1,65 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+import { GLTF } from "../../src/index.ts";
+import { read } from "../../src/wire/index.ts";
+
+/** A payload by hand: each entry a tag, its thing and its bytes. */
+function laid(entries: readonly (readonly [tag: string, of: number, bytes: Uint8Array])[]): ArrayBuffer {
+  const head = 8 + entries.length * 16;
+  const out = new Uint8Array(entries.reduce((sum, [, , bytes]) => sum + Math.ceil(bytes.length / 4) * 4, head));
+  const view = new DataView(out.buffer);
+  const text = new TextEncoder();
+  out.set(text.encode("SCNA"));
+  view.setUint16(4, 1, true);
+  view.setUint16(6, entries.length, true);
+  let at = head;
+  entries.forEach(([tag, of, bytes], n) => {
+    out.set(text.encode(tag), 8 + n * 16);
+    [of, at, bytes.length].forEach((word, i) => view.setUint32(12 + n * 16 + i * 4, word, true));
+    out.set(bytes, at);
+    at += Math.ceil(bytes.length / 4) * 4;
+  });
+  return out.buffer;
+}
+
+/** What `crates/scena-wire/tests/payload.rs` wrote. */
+const written = () => new Uint8Array(readFileSync(new URL("./payload.bin", import.meta.url))).buffer;
+
+describe("a payload the crate wrote", () => {
+  it("is read as the meshes, keys and textures it was made of", () => {
+    const { meshes, keys, textures, own } = read(written());
+    const body = meshes.get("body")!;
+    expect([...meshes.keys()]).toEqual(["body", "card ✦"]);
+    expect(body.space).toEqual({ up: "+z", facing: "-y", hand: "left", winding: "cw" });
+    expect([...body.positions.subarray(6, 9)]).toEqual([1, 0.5, 2]);
+    expect([...body.indices]).toEqual([0, 1, 2, 0, 2, 3]);
+    expect([body.normals, body.tangents, body.uvs, body.uvs2, body.colours].map((one) => [...one!.subarray(one!.length - 4)])).toEqual([[0, 127, 0, 0], [127, 0, 0, -127], [1, 1, 0, 1], [0.5, 0.25, 0.5, 0.25], [255, 128, 0, 64]]);
+    expect([[...body.skin!.joints.subarray(24)], [...body.skin!.weights.subarray(24)]]).toEqual([[1, 2, 0, 0, 0, 0, 0, 300], [200, 50, 0, 0, 0, 0, 0, 5]]);
+    expect(body.box).toEqual({ min: [-1, 0, 0], max: [1, 0.5, 2] });
+    expect(meshes.get("card ✦")).toMatchObject({ space: GLTF, normals: undefined, skin: undefined });
+
+    const [smile] = keys.get("body")!;
+    expect([smile.name, [...smile.vertices], [...smile.deltas], [...smile.facing!.subarray(8)]]).toEqual(["smile", [1, 3], [0, 0.5, 0, 0.25, 0, 0], [0, 0, 127, 0, 0, 127, 0, 127]]);
+    expect(keys.get("card ✦")!.map(({ name, facing }) => [name, facing])).toEqual([["wide", undefined]]);
+
+    expect(textures.get("skin")).toMatchObject({ format: "bc1", width: 4, height: 8, levels: 2, drawn: [4, 4], srgb: false, keep: { channel: 2, from: 0.75 }, wrap: "repeat" });
+    expect([...textures.get("skin")!.data]).toEqual(Array.from({ length: 24 }, (_, at) => at));
+    expect(textures.get("dot")).toMatchObject({ format: "rgba8", drawn: undefined, srgb: true, keep: undefined, wrap: "clamp" });
+    expect([[...own("xtra", 7)!], own("xtra")]).toEqual([[9, 8, 7], null]);
+  });
+
+  it("is refused, not half read, where it is cut short, of another version or no payload", () => {
+    const whole = written();
+    for (let length = 0; length < whole.byteLength - 3; length += 7) expect(() => read(whole.slice(0, length)), `${length} bytes`).toThrow(/no payload|cut short/);
+    new DataView(whole).setUint16(4, 2, true);
+    expect(() => read(whole)).toThrow("of version 2");
+    const name = [ "NAME", 0, new TextEncoder().encode("a") ] as const;
+    expect(() => read(laid([name, ["MESH", 0, new Uint8Array(4)]]))).toThrow("cut short");
+    expect(() => read(laid([name, ["TEX ", 0, new Uint8Array(8)], ["TXL ", 0, new Uint8Array(4)]]))).toThrow("cut short");
+  });
+
+  it("passes over a tag it does not know, on a thing with no name too", () => {
+    expect(read(laid([["NEW ", 3, new Uint8Array(4)]])).meshes.size).toBe(0);
+  });
+});

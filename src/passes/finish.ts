@@ -1,0 +1,198 @@
+import type { Finish } from "../contract/frame.ts";
+import { covering, type Gpu } from "../gpu/gpu.ts";
+import type { Program } from "../gpu/program.ts";
+import { picture, sampled, targetOf } from "../gpu/target.ts";
+import { COLOUR, HEAD } from "../glsl/chunks.ts";
+import { UNITS } from "../glsl/units.ts";
+import type { Pass } from "./pass.ts";
+
+// The bloom is blurred at an eighth of the picture's size.
+const SHRINK = 8;
+
+const BRIGHT = `${HEAD}
+in vec2 uv;
+uniform sampler2D picture;
+uniform float threshold;
+out vec4 bright;
+
+void main() {
+  vec3 c = texture(picture, uv).rgb;
+  float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  bright = vec4(c * (max(luma - threshold, 0.0) / max(luma, 1e-4)), 1.0);
+}`;
+
+const BLUR = `${HEAD}
+in vec2 uv;
+uniform sampler2D picture;
+uniform vec2 way;
+out vec4 blurred;
+
+void main() {
+  // Nine texels of a bell in five reads, each between two of them.
+  vec3 sum = texture(picture, uv).rgb * 0.2270270270;
+  sum += (texture(picture, uv + way * 1.3846153846).rgb + texture(picture, uv - way * 1.3846153846).rgb) * 0.3162162162;
+  sum += (texture(picture, uv + way * 3.2307692308).rgb + texture(picture, uv - way * 3.2307692308).rgb) * 0.0702702703;
+  blurred = vec4(sum, 1.0);
+}`;
+
+const FINISH = `${HEAD}
+in vec2 uv;
+uniform sampler2D picture;
+uniform sampler2D bloom;
+uniform float strength;
+uniform float halo;
+uniform float mirror;
+uniform float ground;
+uniform int tone;
+${COLOUR}
+out vec4 finished;
+
+// The picture's alpha holds how much of a pixel nothing covers.
+vec4 drawn_at(vec2 at) {
+  vec4 c = texture(picture, at);
+  return vec4(c.rgb, 1.0 - c.a);
+}
+
+vec4 mirrored() {
+  float below = ground - uv.y;
+  vec2 at = vec2(uv.x, ground + below);
+  vec2 wide = vec2(below * 0.035, 0.0), tall = vec2(0.0, below * 0.0175);
+  vec4 sum = drawn_at(at) * 0.4;
+  sum += (drawn_at(at + wide) + drawn_at(at - wide)) * 0.2;
+  sum += (drawn_at(at + tall) + drawn_at(at - tall)) * 0.1;
+  return sum * mirror * exp(-below * 16.0);
+}
+
+void main() {
+  vec4 c = drawn_at(uv);
+  if (mirror > 0.0 && uv.y < ground) c += mirrored() * (1.0 - clamp(c.a, 0.0, 1.0));
+  vec3 spill = strength > 0.0 ? texture(bloom, uv).rgb * strength * mix(1.0, halo, 1.0 - clamp(c.a, 0.0, 1.0)) : vec3(0.0);
+  vec3 lit = c.rgb + spill;
+  float there = max(c.a, clamp(dot(spill, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0));
+  // The page blends what it is given as sRGB, so alpha is taken out before the curves and put back after.
+  lit /= max(there, 1e-4);
+  finished = vec4(linear_to_srgb(tone == 1 ? scena_tone(lit) : lit) * there, there);
+}`;
+
+const READS = { picture: UNITS.own, bloom: UNITS.own + 1 };
+
+type Buffers = {
+  width: number;
+  height: number;
+  drawn: ReturnType<typeof sampled>;
+  whole: WebGLFramebuffer;
+  small: readonly [WebGLFramebuffer, WebGLFramebuffer];
+  textures: readonly [whole: WebGLTexture, one: WebGLTexture, other: WebGLTexture];
+};
+
+/** Where a picture is drawn, in linear light with several samples a pixel, and how it reaches the canvas. */
+export class Finisher implements Pass {
+  readonly programs: readonly Program[];
+  private readonly bright: Program;
+  private readonly blur: Program;
+  private readonly last: Program;
+  private buffers: Buffers | null = null;
+
+  constructor(private readonly gpu: Gpu) {
+    this.bright = gpu.compile(covering("The bloom's threshold", BRIGHT, READS));
+    this.blur = gpu.compile(covering("The bloom's blur", BLUR, READS));
+    this.last = gpu.compile(covering("The finish", FINISH, READS));
+    this.programs = [this.bright, this.blur, this.last];
+  }
+
+  /** Point what is drawn next at a clean picture of this size. */
+  begin(width: number, height: number): void {
+    const { gl } = this.gpu;
+    this.gpu.onto(this.sized(width, height).drawn.target, width, height);
+    gl.clearColor(0, 0, 0, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  }
+
+  /**
+   * Draw what `then` draws with its alpha as how many of a pixel's samples it covers. What is stored is colour, and
+   * nothing for alpha: blending is what keeps the share it was given from being counted a second time there.
+   */
+  covering(then: () => void): void {
+    const { gl } = this.gpu;
+    gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+    gl.enable(gl.BLEND);
+    gl.blendFuncSeparate(gl.ONE, gl.ZERO, gl.ZERO, gl.ZERO);
+    try {
+      then();
+    } finally {
+      gl.disable(gl.BLEND);
+      gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+    }
+  }
+
+  /** Finish it onto the canvas; `ground` is how high up the picture the floor is. */
+  end({ bloom, floor = 0, tone = true }: Finish, ground: number): void {
+    const { gpu, buffers } = this;
+    if (!buffers) return;
+    const { gl } = gpu;
+    const { width, height, drawn, whole, small, textures: [picture, ...blurred] } = buffers;
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, drawn.target);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, whole);
+    gl.blitFramebuffer(0, 0, width, height, 0, 0, width, height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, drawn.target);
+    gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]);
+
+    if (bloom && bloom.strength > 0) {
+      const [across, down] = shrunk(width, height);
+      gpu.onto(small[0], across, down);
+      gpu.bind(READS.picture, picture);
+      gpu.use(this.bright);
+      this.bright.float("threshold", bloom.threshold);
+      gpu.cover(this.bright);
+      for (const [from, to, x, y] of [[0, 1, 1 / across, 0], [1, 0, 0, 1 / down]] as const) {
+        gpu.onto(small[to], across, down);
+        gpu.bind(READS.picture, blurred[from]);
+        gpu.use(this.blur);
+        this.blur.vec2("way", x, y);
+        gpu.cover(this.blur);
+      }
+    }
+
+    gpu.onto(null, width, height);
+    gpu.bind(READS.picture, picture);
+    gpu.bind(READS.bloom, blurred[0]);
+    gpu.use(this.last);
+    this.last.float("strength", bloom?.strength ?? 0);
+    this.last.float("halo", bloom?.halo ?? 1);
+    this.last.float("mirror", floor);
+    this.last.float("ground", ground);
+    this.last.int("tone", tone ? 1 : 0);
+    gpu.cover(this.last);
+  }
+
+  dispose(): void {
+    this.release();
+    for (const program of this.programs) this.gpu.drop(program);
+  }
+
+  private sized(width: number, height: number): Buffers {
+    if (this.buffers?.width === width && this.buffers.height === height) return this.buffers;
+    this.release();
+    const { gpu } = this;
+    const { gl } = gpu;
+    const drawn = sampled(gpu, width, height);
+    const [across, down] = shrunk(width, height);
+    const whole = picture(gpu, gl.RGBA16F, width, height, gl.LINEAR);
+    const [one, other] = [0, 1].map(() => picture(gpu, gl.RGBA16F, across, down, gl.LINEAR));
+    return (this.buffers = { width, height, drawn, whole: targetOf(gpu, whole), small: [targetOf(gpu, one), targetOf(gpu, other)], textures: [whole, one, other] });
+  }
+
+  private release(): void {
+    if (!this.buffers) return;
+    const { gl } = this.gpu;
+    const { drawn, whole, small, textures } = this.buffers;
+    for (const target of [drawn.target, whole, ...small]) gl.deleteFramebuffer(target);
+    for (const buffer of drawn.buffers) gl.deleteRenderbuffer(buffer);
+    for (const texture of textures) this.gpu.forget(texture);
+    this.buffers = null;
+  }
+}
+
+function shrunk(width: number, height: number): [number, number] {
+  return [Math.max(1, Math.floor(width / SHRINK)), Math.max(1, Math.floor(height / SHRINK))];
+}

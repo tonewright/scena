@@ -1,0 +1,54 @@
+{
+  "name": "@tonewright/scena",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Draws textured models from any game or tool in a web page, each part in any look",
+  "license": "GPL-3.0-or-later",
+  "author": "stringwright",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tonewright/scena.git"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./flat": {
+      "types": "./dist/flat/index.d.ts",
+      "default": "./dist/flat/index.js"
+    },
+    "./wire": {
+      "types": "./dist/wire/index.d.ts",
+      "default": "./dist/wire/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "NOTICES.md"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "play": "vite playground",
+    "bless": "vitest run tests/pictures --mode bless",
+    "bench": "node bench/run.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "prepare": "npm run build",
+    "check": "tsc",
+    "hero": "node docs/images/draw.ts",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "@types/pngjs": "6.0.5",
+    "playwright-core": "1.61.0",
+    "pngjs": "7.0.0",
+    "typescript": "7.1.2",
+    "vite": "8.4.6",
+    "vitest": "5.1.2"
+  }
+}

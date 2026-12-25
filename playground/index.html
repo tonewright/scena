@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>Scena's playground</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main>
+      <canvas id="stage" aria-label="The model. Drag to turn it, scroll to zoom, drag with Shift to slide it."></canvas>
+      <p id="told" role="status"></p>
+    </main>
+    <aside>
+      <label>Model <select id="models"></select></label>
+      <label class="button">Open a .glb or .scna file<input id="file" type="file" accept=".glb,.scna" /></label>
+      <fieldset>
+        <label><input type="checkbox" id="outline" checked /> Outline</label>
+        <label><input type="checkbox" id="bloom" /> Bloom</label>
+        <label><input type="checkbox" id="floor" /> Floor</label>
+        <label><input type="checkbox" id="unlit" /> Unlit</label>
+      </fieldset>
+      <label>Gloss <input type="range" id="gloss" min="0" max="1" step="0.01" value="0.5" /></label>
+      <label for="shade">Shading</label>
+      <textarea id="shade" spellcheck="false" autocomplete="off"></textarea>
+      <pre id="why" role="alert"></pre>
+    </aside>
+    <script type="module" src="./play.ts"></script>
+  </body>
+</html>

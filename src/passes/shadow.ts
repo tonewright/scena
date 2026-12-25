@@ -1,0 +1,73 @@
+import type { Gpu } from "../gpu/gpu.ts";
+import type { Program } from "../gpu/program.ts";
+import { picture, targetOf } from "../gpu/target.ts";
+import type { Textures } from "../gpu/textures.ts";
+import { COVERAGE, HEAD, vertexOf } from "../glsl/chunks.ts";
+import { UNITS } from "../glsl/units.ts";
+import { multiply, type Mat4 } from "../math/matrix.ts";
+import { cross, dot, plus, scaled, unit, type Vec3 } from "../math/vector.ts";
+import type { Pass } from "./pass.ts";
+import { drawEach, type Stage } from "./stage.ts";
+
+const SIDE = 1024;
+
+const FRAGMENT = `${HEAD}
+in vec2 scena_uv;
+${COVERAGE}
+
+void main() {
+  if (scena_covered(scena_uv) < 0.5) discard;
+}`;
+
+/** What the key light cannot see past, as a map of depths. */
+export class Shadow implements Pass {
+  readonly programs: readonly Program[];
+  private readonly depth: WebGLTexture;
+  private readonly target: WebGLFramebuffer;
+  private readonly program: Program;
+
+  constructor(private readonly gpu: Gpu) {
+    const { gl } = gpu;
+    this.depth = picture(gpu, gl.DEPTH_COMPONENT24, SIDE, SIDE, gl.LINEAR);
+    gpu.edit(this.depth);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
+    this.target = targetOf(gpu, null, this.depth);
+    this.program = gpu.compile({ name: "The shadow", vertex: vertexOf("gl_Position = scena_to_shadow * vec4(scena_eye, 1.0);"), fragment: FRAGMENT });
+    this.programs = [this.program];
+  }
+
+  draw({ items }: Stage, textures: Textures): void {
+    const { gl } = this.gpu;
+    this.gpu.onto(this.target, SIDE, SIDE);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.CULL_FACE);
+    gl.cullFace(gl.FRONT);
+    drawEach(this.gpu, textures, this.program, items.filter(({ draw }) => draw.shadow !== false));
+    gl.disable(gl.CULL_FACE);
+  }
+
+  /** Put the map where a shading reads it. */
+  bind(): void {
+    this.gpu.bind(UNITS.shadow, this.depth);
+  }
+
+  dispose(): void {
+    this.gpu.gl.deleteFramebuffer(this.target);
+    this.gpu.forget(this.depth);
+    this.gpu.drop(this.program);
+  }
+}
+
+/** The eye's space to a light's own, looking `from` a sphere's far side with all of it in view. */
+export function toShadow(centre: Vec3, radius: number, from: Vec3): Mat4 {
+  const ahead = unit(scaled(from, -1));
+  const right = unit(cross(ahead, Math.abs(ahead[1]) > 0.95 ? [1, 0, 0] : [0, 1, 0]));
+  const up = cross(right, ahead);
+  const reach = Math.max(radius, 1e-6);
+  const at = plus(centre, scaled(ahead, -2 * reach));
+  const view = new Float32Array([right[0], up[0], -ahead[0], 0, right[1], up[1], -ahead[1], 0, right[2], up[2], -ahead[2], 0, -dot(right, at), -dot(up, at), dot(ahead, at), 1]);
+  // Flat, from the light to twice the sphere past it.
+  const flat = new Float32Array([1 / reach, 0, 0, 0, 0, 1 / reach, 0, 0, 0, 0, -2 / (4 * reach), 0, 0, 0, -1, 1]);
+  return multiply(flat, view);
+}

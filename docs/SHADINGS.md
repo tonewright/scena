@@ -10,20 +10,26 @@ A shading is made by `shading({ … })` and held by `viewer.shading(it)`. A mate
 | `textures` | names, 11 at most | a `sampler2D` of that name, and `has_<name>`, false where a material leaves it out |
 | `values` | `float`, `int`, `vec2` to `vec4`, `ivec2` to `ivec4`, `mat4`, or a row of one: `"vec4[8]"` | `material.<name>`, zero where a material leaves it out |
 | `scene` | the same, set once for every draw by `Frame.scene`, with `it.lit({ … })` | `scene.<name>` |
+| `facts` | a kind each, never a row | `facts.<name>`, zero until `surface` sets it |
 | `until` | another shading's name | that one is worn while this one compiles; without it the frame waits |
 
 Names are lowercase letters, digits and `_`. Colours are linear light: `css("#8c3b2a")` makes one.
 
-## The two functions
+## Its functions
 
 ```glsl
-void surface(inout Surface s)       // optional: what is there
-vec3 shade(Surface s, Light l)      // how light meets it, answered in linear light
+void surface(inout Surface s, Light l)       // optional: what is there
+vec3 shade(Surface s, Light l)               // how light meets it, answered in linear light
+vec3 outline(Surface s, vec3 line)           // optional: the colour of the line round it
 ```
 
-Scena reads the two as one text, `surface` first, so `shade` may call a function written there. `surface` runs first and
+Scena reads them as one text, `surface` first, so the others may call a function written there. `surface` runs first and
 may change `s`. The highlight a draw's `tint` asks for is laid over `s.colour` between the two,
 and `show: "unlit"` draws `s.colour` alone.
+
+`outline` is for a look whose line differs over one part. Its `line` is the colour the frame or the draw says, and
+`surface` has run before it. A look that writes one costs a second program, and so does one that sets `s.opacity`, as its
+line is thinned with it; the rest share one. The shadow and a pick are of the whole part, whatever `s.opacity` says.
 
 Everything is in the eye's space, right, up and toward the eye, unless it says otherwise.
 
@@ -57,6 +63,30 @@ Everything is in the eye's space, right, up and toward the eye, unless it says o
 A frame whose shadings never name `reaches` draws no shadow map, and one whose shadings never name `closed` no occlusion,
 unless its outline draws lines inside the shape, which come of the same pass.
 
+## Layers over a look
+
+A film of oil, snow or a glow lies on any look. `layer({ … })` writes it once, and `layered(look, first, second)` answers
+a shading of its own, named `look+first+second`, to be held and worn like any other. It has one or both of:
+
+```glsl
+void surface(inout Surface s, Light l)             // what it changes of what is there
+vec3 shade(Surface s, Light l, vec3 under)         // the light over what is under it
+```
+
+The README has one whole. The join's `material` takes the look's own first, then each layer's by the layer's name.
+
+- A layer writes `surface`, `shade` or both. Every `surface` runs first, the look's and then each layer's from the
+  undermost, so a look is lit with what the layers left. Then each `shade` is handed what is `under` it.
+- What a layer declares is its own: two layers and a look may each have a texture called `mask`, and a function called
+  `noise`. Its name is letters and digits. A macro of its own that builds the name of a value (`material.name`, with
+  `name` handed in) is not followed.
+- Its frame values go under its own name, whatever it lies on: `scene: { frost: frost.lit({ … }) }`. So a look and a layer
+  in one viewer have names of their own.
+- `facts` are what they share. A look that says `facts.wet` tells every layer that declares `wet` too. A layer over a look
+  that never says it reads zero.
+- Eleven textures is the most for a look and its layers together. The look alone is worn while the join compiles, where
+  that look is held.
+
 ## A normal map
 
 Which channels hold what differs by game, so the shading unpacks it:
@@ -72,7 +102,7 @@ A map made for DirectX has its green the other way: negate `way.y`.
 
 | You see | Because |
 | :--- | :--- |
-| `The shading toon does not compile. ERROR: shade, line 3: …` | the line is counted in your own text, from the backtick |
+| `The shading toon does not compile. ERROR: shade, line 3: …` | the line is counted in your own text, from the backtick; a layer's is `frost's shade` |
 | `… declares no value glos`, `… no texture rmap` | the material sets what the shading does not declare |
 | `No shading is held as toon` | it was not handed to `viewer.shading` or the viewer's `shadings` |
 | nothing is drawn, and nothing is said | a shading is still compiling: `await viewer.ready()` tells when, or why not. Or nobody handed the mesh over: `viewer.missing(frame)` lists it |

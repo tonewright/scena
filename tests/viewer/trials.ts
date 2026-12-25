@@ -1,4 +1,4 @@
-import { css, orbit, plain, shading, STUDIO, Viewer, type Box, type Draw, type Frame, type Shading } from "../../src/index.ts";
+import { css, orbit, plain, layer, layered, shading, STUDIO, Viewer, type Box, type Draw, type Frame, type Shading } from "../../src/index.ts";
 import { sphere, texels } from "../shapes.ts";
 
 const SIZE = { width: 200, height: 160 };
@@ -99,6 +99,19 @@ export async function replaced() {
   viewer.shading(broken);
   const why = await viewer.ready(["look"]).then(() => "it compiled", (error: Error) => `${error.name}: ${error.message}`);
   return { first, kept, second, why, after: await middle(viewer) };
+}
+
+/** A look and a layer that call everything alike, and a layer that cannot compile. */
+export async function joined() {
+  const names = "#define tight 20.0\nconst float A = 1.0, B = tight / 40.0;\n";
+  const look = shading({ name: "look", values: { much: "float" }, shade: `${names}vec3 shade(Surface s, Light l) { return vec3(material.much * A, 0.0, 0.0); }` });
+  const alike = layer({ name: "alike", values: { much: "float" }, shade: "const float A = 0.0, B = 1.0;\nvec3 shade(Surface s, Light l, vec3 under) { float tight = B; return under + vec3(A, material.much * tight, 0.0); }" });
+  const broken = layer({ name: "broken", shade: "\nvec3 shade(Surface s, Light l, vec3 under) { return vec3(nothing); }" });
+  const [good, bad] = [layered(look, alike), layered(look, broken)];
+  const viewer = opened([look, good, bad]);
+  await viewer.ready(["look+alike"]);
+  viewer.draw(framed(both(good.material({ values: { much: 1 } }, { alike: { values: { much: 1 } } })), { finish: { tone: false } }));
+  return { drawn: await middle(viewer), why: await viewer.ready(["look+broken"]).then(() => "it compiled", (error: Error) => error.message) };
 }
 
 export async function until() {

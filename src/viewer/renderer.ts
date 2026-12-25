@@ -107,8 +107,9 @@ export class Renderer {
     this.relief.bindClosed();
     this.finisher.covering(() => {
       this.surfaces.draw(now, textures);
-      if (outlined) this.outlines.draw(now, textures);
+      if (outlined) this.outlines.draw(now, textures, this.surfaces);
     });
+    this.surfaces.sweep();
     if (inked && relieved && frame.outline) this.relief.ink(frame.outline);
     this.heats.draw(now, this.meshes, textures);
     this.finisher.end(lit ? (frame.finish ?? {}) : { tone: false }, groundOf(now));

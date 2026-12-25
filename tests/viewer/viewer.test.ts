@@ -46,6 +46,12 @@ describe("a viewer", { timeout: 60_000 }, () => {
     expect(why).toMatch(/^ScenaError: The shading look does not compile\.\nERROR: shade, line 1:.*nothing/);
   });
 
+  it("joins a look and a layer that call everything alike, and names the layer that does not compile by its own line", async () => {
+    const { drawn, why } = await tried("joined");
+    expect(drawn).toEqual([255, 255, 0, 255]);
+    expect(why).toMatch(/^The shading look\+broken does not compile\.\nERROR: broken's shade, line 2:.*nothing/);
+  });
+
   it("draws in the shading named meanwhile while one compiles", async () => {
     expect(await tried("until")).toEqual({ drawn: true, then: [255, 255, 0, 255] });
   });

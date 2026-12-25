@@ -1,6 +1,7 @@
 import { TRANSFER } from "../colour/transfer.ts";
-import type { Kinds, Shading } from "../contract/shading.ts";
+import { within, type Kinds, type Shading } from "../contract/shading.ts";
 import { COVERAGE, HEAD, NORMAL, VIEW, WORN } from "./chunks.ts";
+import { macrosOf, textWithin } from "./within.ts";
 
 /** The words of a material's block before its shading's own values: colour and opacity. */
 export const MATERIAL_HEAD = 4;
@@ -78,17 +79,8 @@ vec3 mapped(Surface s, vec3 way) {
   return normalize((t * way.x + d * way.y) * inversesqrt(most) + s.normal * way.z);
 }`;
 
-const MAIN = (surface: boolean) => `
-out vec4 scena_out;
-
-vec3 scena_as_stored() {
-  if ((scena_worn & ${WORN.shown}) == 0) return vec3(0.05);
-  vec4 texel = texture(scena_shown, scena_uv);
-  if ((scena_worn & ${WORN.shownSrgb}) != 0) texel.rgb = linear_to_srgb(texel.rgb);
-  return srgb_to_linear(scena_show_channel < 0 ? texel.rgb : vec3(texel[scena_show_channel]));
-}
-
-void main() {
+/** What both programs of a shading begin with: the pixel, as its functions and its layers' leave it. */
+const BEGIN = ({ surface, facts, layers }: Shading) => `
   vec4 base = (scena_worn & ${WORN.base}) != 0 ? texture(scena_base, scena_uv) : vec4(1.0);
   float covered = scena_kept(scena_uv);
   if ((scena_worn & ${WORN.cutout}) != 0) covered *= scena_sharp(base.a, scena_cutoff);
@@ -107,16 +99,42 @@ void main() {
   s.uv2 = scena_uv2;
   s.vertex_colour = scena_colour;
   s.front = gl_FrontFacing;
-  ${surface ? "surface(s);" : ""}
-  covered = scena_share(covered * clamp(s.opacity, 0.0, 1.0));
-  s.colour = mix(s.colour, scena_tint.rgb, scena_tint.a);
+  Light l = Light(scena_key.xyz, scena_key_colour.rgb, scena_fill.xyz, scena_fill_colour.rgb, scena_back.xyz, scena_back_colour.rgb, scena_view[2].xyz, scena_sky.rgb, scena_ground.rgb);
+${Object.entries(facts).map(([name, kind]) => `  facts.${name} = ${kind}(0);`).join("\n")}
+  ${surface ? "surface(s, l);" : ""}
+  vec3 alone = s.colour;
+  ${layers.filter((one) => one.surface).map((one) => `${within(one, "surface")}(s, l);`).join("\n  ")}
+  covered = scena_share(covered * clamp(s.opacity, 0.0, 1.0));`;
 
+const SURFACE = (shading: Shading) => `
+uniform vec4 scena_tint;
+uniform sampler2D scena_shown;
+out vec4 scena_out;
+
+vec3 scena_as_stored() {
+  if ((scena_worn & ${WORN.shown}) == 0) return vec3(0.05);
+  vec4 texel = texture(scena_shown, scena_uv);
+  if ((scena_worn & ${WORN.shownSrgb}) != 0) texel.rgb = linear_to_srgb(texel.rgb);
+  return srgb_to_linear(scena_show_channel < 0 ? texel.rgb : vec3(texel[scena_show_channel]));
+}
+
+void main() {${BEGIN(shading)}
   if (scena_show > 0) {
-    scena_out = vec4(scena_show == 1 ? s.colour : scena_as_stored(), covered);
+    scena_out = vec4(scena_show == 1 ? mix(alone, scena_tint.rgb, scena_tint.a) : scena_as_stored(), covered);
     return;
   }
-  Light l = Light(scena_key.xyz, scena_key_colour.rgb, scena_fill.xyz, scena_fill_colour.rgb, scena_back.xyz, scena_back_colour.rgb, scena_view[2].xyz, scena_sky.rgb, scena_ground.rgb);
-  scena_out = vec4(shade(s, l), covered);
+  s.colour = mix(s.colour, scena_tint.rgb, scena_tint.a);
+  vec3 lit = shade(s, l);
+  ${shading.layers.filter((one) => one.shade).map((one) => `lit = ${within(one, "shade")}(s, l, lit);`).join("\n  ")}
+  scena_out = vec4(lit, covered);
+}`;
+
+const OUTLINE = (shading: Shading) => `
+uniform vec4 scena_line;
+out vec4 scena_out;
+
+void main() {${BEGIN(shading)}
+  scena_out = vec4(${shading.outline ? "outline(s, scena_line.rgb)" : "scena_line.rgb"}, covered);
 }`;
 
 function fields(kinds: Kinds): string {
@@ -126,11 +144,41 @@ function fields(kinds: Kinds): string {
   }).join("\n");
 }
 
-/** Which sources a driver's complaint may name: the shading's two texts are 1 and 2, and count their own lines. */
-export const SOURCES = ["Scena's own part", "surface", "shade"] as const;
+/**
+ * Whether the line round `shading` needs a program of its own: it colours it, or one of its functions says how much of a
+ * pixel is there, and a line without them would fill what it thinned.
+ */
+export function colours({ outline, surface, layers }: Shading): boolean {
+  return outline !== null || [surface, ...layers.map((one) => one.surface)].some((text) => /\.\s*opacity\b/.test(text ?? ""));
+}
 
-/** The surface pass's fragment shader for `shading`: its two functions, between what it declares and `main`. */
-export function fragmentOf({ textures, values, scene, surface, shade }: Shading): string {
+type Text = { readonly name: string; readonly text: string };
+
+/** The texts of a look and those of its layers, in the order a driver numbers them from 1; Scena's own part is 0. */
+function textsOf({ surface, shade, outline, layers }: Shading): { readonly own: readonly Text[]; readonly theirs: readonly Text[] } {
+  const written = (parts: Readonly<Record<string, string | null>>) => Object.entries(parts).flatMap(([name, text]) => (text === null ? [] : [{ name, text }]));
+  return {
+    own: written({ surface, shade, outline }),
+    theirs: layers.flatMap((one) => written({ surface: one.surface, shade: one.shade }).map(({ name, text }) => ({ name: `${one.name}'s ${name}`, text: textWithin(one, text) }))),
+  };
+}
+
+/** What a driver's complaint may name, by the number it gives each source; each counts its own lines. */
+export function sourcesOf(shading: Shading): readonly string[] {
+  const { own, theirs } = textsOf(shading);
+  return ["Scena's own part", ...[...own, ...theirs].map(({ name }) => name)];
+}
+
+/** Every value and scene value of a shading, its layers' within them. */
+export function kindsOf(shading: Shading, which: "values" | "scene"): Kinds {
+  return Object.assign({}, shading[which], ...shading.layers.map((one) => Object.fromEntries(Object.entries(one[which]).map(([name, kind]) => [within(one, name), kind]))));
+}
+
+/** The fragment shader of the surface pass, or of the outline, for `shading`: its functions and its layers', between what they declare and `main`. */
+export function fragmentOf(shading: Shading, pass: "surface" | "outline" = "surface"): string {
+  const { textures, facts } = shading;
+  const { own, theirs } = textsOf(shading);
+  const [values, scene] = [kindsOf(shading, "values"), kindsOf(shading, "scene")];
   return `${HEAD}${VIEW}
 in vec3 scena_rest;
 in vec3 scena_eye;
@@ -141,8 +189,6 @@ in vec2 scena_uv2;
 in vec4 scena_colour;
 
 uniform mat4 scena_eyes;
-uniform vec4 scena_tint;
-uniform sampler2D scena_shown;
 uniform sampler2DShadow scena_shadow;
 uniform sampler2D scena_occlusion;
 ${COVERAGE}
@@ -153,13 +199,14 @@ layout(std140) uniform scena_Material {
 ${fields(values)}
 } material;
 ${Object.keys(scene).length > 0 ? `layout(std140) uniform scena_Scene {\n${fields(scene)}\n} scene;` : ""}
+${Object.keys(facts).length > 0 ? `struct scena_Facts {\n${fields(facts)}\n} facts;` : ""}
 ${TRANSFER}
 ${NORMAL}
 ${GIVEN}
 ${HELPERS}
-${surface === null ? "" : `#line 1 1\n${surface}\n`}
-#line 1 2
-${shade}
+${own.map(({ text }, at) => `#line 1 ${at + 1}\n${text}\n`).join("")}
+${own.flatMap(({ text }) => macrosOf(text)).map((name) => `#undef ${name}`).join("\n")}
+${theirs.map(({ text }, at) => `#line 1 ${own.length + at + 1}\n${text}\n`).join("")}
 #line 1 0
-${MAIN(surface !== null)}`;
+${pass === "surface" ? SURFACE(shading) : OUTLINE(shading)}`;
 }

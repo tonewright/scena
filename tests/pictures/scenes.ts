@@ -1,4 +1,4 @@
-import { css, GLTF, orbit, plain, shading, STUDIO, type Box, type Draw, type Frame, type Mesh, type Viewer } from "../../src/index.ts";
+import { css, GLTF, layer, layered, orbit, plain, shading, STUDIO, type Box, type Draw, type Frame, type Mesh, type Viewer } from "../../src/index.ts";
 import { knot, sphere, square, texels } from "../shapes.ts";
 
 /** Hands a scene to a viewer and answers the frame to draw, on a canvas of `size` CSS pixels. */
@@ -26,7 +26,7 @@ vec3 shade(Surface s, Light l) {
 const velvet = shading({
   name: "velvet",
   surface: `
-void surface(inout Surface s) {
+void surface(inout Surface s, Light l) {
   float weave = sin(s.uv.x * 900.0) * sin(s.uv.y * 160.0);
   s.colour *= 0.92 + 0.08 * weave;
 }`,
@@ -44,6 +44,50 @@ function seen(viewer: Viewer, { width, height }: { width: number; height: number
 }
 
 const line = { colour: ink, width: 1.5 };
+
+const wool = shading({
+  name: "wool",
+  textures: ["areas"],
+  facts: { worn: "float" },
+  surface: `
+void surface(inout Surface s, Light l) {
+  facts.worn = has_areas ? texture(areas, s.uv).r : 0.0;
+  s.colour *= mix(1.0, 0.45, facts.worn);
+}`,
+  shade: `
+vec3 shade(Surface s, Light l) {
+  return s.colour * (0.25 + 0.9 * max(dot(s.normal, l.key), 0.0) * reaches(1.0));
+}`,
+  outline: `
+vec3 outline(Surface s, vec3 line) {
+  return facts.worn > 0.5 ? vec3(0.75, 0.08, 0.05) : line;
+}`,
+});
+
+/** Wets what the look says is worn, thins toward the top, and shares a name for everything with `rime`. */
+const film = layer({
+  name: "film",
+  values: { much: "float" },
+  facts: { worn: "float" },
+  surface: `
+const float TIGHT = 60.0;
+void surface(inout Surface s, Light l) { s.opacity *= 1.0 - 0.6 * smoothstep(0.2, 0.9, s.rest.z); }`,
+  shade: `
+vec3 shade(Surface s, Light l, vec3 under) {
+  return under + l.key_colour * material.much * facts.worn * pow(max(dot(s.normal, normalize(l.key + s.toward)), 0.0), TIGHT);
+}`,
+});
+
+const rime = layer({
+  name: "rime",
+  values: { much: "float" },
+  scene: { from: "float" },
+  shade: `
+const float TIGHT = 0.15;
+vec3 shade(Surface s, Light l, vec3 under) {
+  return mix(under, vec3(0.8, 0.9, 1.0), material.much * smoothstep(scene.from, scene.from + TIGHT, dot(s.normal, l.up)));
+}`,
+});
 
 export const SCENES: Readonly<Record<string, Scene>> = {
   "three looks": (viewer, size) => {
@@ -72,6 +116,25 @@ export const SCENES: Readonly<Record<string, Scene>> = {
     const { draws, ...frame } = SCENES["three looks"](viewer, size);
     const box: Box = { min: [-5.4, -0.8, -1.75], max: [5.4, 0.8, 1.55] };
     return { ...frame, draws: draws.slice(1), camera: orbit.camera(orbit.turn(orbit.frame(box, size), 0, -0.06), size.width / size.height, box), finish: { floor: 0.3 } };
+  },
+
+  "layers and their lines": (viewer, size) => {
+    const [filmed, both, filmedPlain] = [layered(wool, film), layered(wool, film, rime), layered(plain, film)];
+    for (const one of [wool, filmed, both, filmedPlain]) viewer.shading(one);
+    viewer.texture("areas", { format: "rgba8", width: 64, height: 64, srgb: false, data: texels(64, 64, (x) => [x % 16 < 8 ? 255 : 0, 0, 0, 255]) });
+    [-3.3, -1.1, 1.1, 3.3].forEach((x, at) => viewer.mesh(`ball${at}`, sphere(0.95, [x, 0, 0], 40)));
+    const [own, much] = [{ colour: css("#d8a657"), textures: { areas: "areas" } }, { values: { much: 0.9 } }];
+    return {
+      ...seen(viewer, size, ["ball0", "ball3"], 0, 0.1),
+      draws: [
+        { mesh: "ball3", material: filmedPlain.material({ colour: teal }) },
+        { mesh: "ball2", material: wool.material(own) },
+        { mesh: "ball1", material: filmed.material(own, { film: much }) },
+        { mesh: "ball0", material: both.material(own, { film: much, rime: much }) },
+      ],
+      scene: { rime: rime.lit({ from: 0.35 }) },
+      outline: { ...line, width: 4 },
+    };
   },
 
   "coverage": (viewer, size) => {

@@ -6,8 +6,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { open, type Opened } from "../browser.ts";
 import type { Told } from "./page.ts";
 
-const SIZES: Readonly<Record<string, readonly [number, number]>> = { "three looks": [640, 300], "a sheet flat": [200, 160], "a sheet from far": [200, 160], "a sheet near, painted and marked": [240, 160], "coverage": [420, 200], "spaces and normal maps": [480, 160] };
-const NAMES = ["three looks", "coverage", "spaces and normal maps", "posed and reshaped", "finished", "overlays and highlight", "unlit", "one channel", "a sheet flat", "a sheet from far", "a sheet near, painted and marked"];
+const SIZES: Readonly<Record<string, readonly [number, number]>> = { "three looks": [640, 300], "a sheet flat": [200, 160], "a sheet from far": [200, 160], "a sheet near, painted and marked": [240, 160], "coverage": [420, 200], "layers and their lines": [560, 180], "spaces and normal maps": [480, 160] };
+const NAMES = ["three looks", "layers and their lines", "coverage", "spaces and normal maps", "posed and reshaped", "finished", "overlays and highlight", "unlit", "one channel", "a sheet flat", "a sheet from far", "a sheet near, painted and marked"];
 const BLESS = import.meta.env.MODE === "bless";
 
 const folder = (name: string) => fileURLToPath(new URL(`./${name}/`, import.meta.url));

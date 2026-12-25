@@ -4,4 +4,7 @@
 
 ## Unreleased
 
+- `layer` and `layered` lay an effect over any look; `facts` are what a look tells it.
+- A look may colour the line round it by the texel, with `outline`.
+- `surface` is handed the light: `void surface(inout Surface s, Light l)`.
 - The first version: `Viewer`, `shading`, `plain`, `FlatViewer` and the payload, with the crate `scena-wire`.

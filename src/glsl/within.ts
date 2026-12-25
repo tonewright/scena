@@ -1,0 +1,109 @@
+import { within, type Layer } from "../contract/shading.ts";
+
+type Token = { readonly text: string; readonly at: number };
+
+const TOKENS = /[A-Za-z_]\w*|\d[\w.]*|\.\d[\w.]*|[^\s\w]/g;
+const COMMENTS = /\/\/[^\n]*|\/\*[\s\S]*?\*\//g;
+const DIRECTIVES = /^[ \t]*#(?:[^\n\\]|\\[\s\S])*/gm;
+const MACROS = /^[ \t]*#[ \t]*define[ \t]+(\w+)/gm;
+const QUALIFIERS = new Set(["const", "highp", "mediump", "lowp", "flat", "smooth", "centroid", "invariant", "uniform", "in", "out"]);
+const NAMED = /^[A-Za-z_]/;
+
+/**
+ * A layer's text as it stands beside a look's and other layers' in one shader: whatever it declares outside its
+ * functions, and what it reads as its own, is named within it. Its lines stay where they were.
+ */
+export function textWithin(layer: Layer, text: string): string {
+  const own = new Set(["surface", "shade", ...layer.textures.flatMap((one) => [one, `has_${one}`])]);
+  // Of all its texts, as its shade may call what is written with its surface.
+  for (const one of [layer.surface, layer.shade]) for (const name of declared(one ?? "")) own.add(name);
+  const read: Readonly<Record<string, object>> = { material: layer.values, scene: layer.scene };
+
+  const bare = blanked(text, COMMENTS);
+  const tokens = tokensOf(bare);
+  const members = membersOf(tokens);
+  let [out, from] = ["", 0];
+  tokens.forEach(({ text: word, at }, i) => {
+    const kept = tokens[i - 1]?.text === "." ? !Object.hasOwn(read[tokens[i - 2]?.text] ?? {}, word) : !own.has(word) || members.has(at);
+    if (kept) return;
+    const [, has = "", name] = /^(has_)?(.*)$/.exec(word)!;
+    out += text.slice(from, at) + (has && layer.textures.includes(name) ? has + within(layer, name) : within(layer, word.replace(/^_/, "x_")));
+    from = at + word.length;
+  });
+  return out + text.slice(from);
+}
+
+/** The macros `text` defines, which would go on being read in what follows it. */
+export function macrosOf(text: string): readonly string[] {
+  return [...blanked(text, COMMENTS).matchAll(MACROS)].map(([, name]) => name);
+}
+
+/** Every name `text` gives outside its functions, its macros' among them. */
+function declared(text: string): readonly string[] {
+  const tokens = tokensOf(blanked(blanked(text, COMMENTS), DIRECTIVES));
+  const names = [...macrosOf(text)];
+  let i = 0;
+  const is = (one: string) => tokens[i]?.text === one;
+  while (i < tokens.length) {
+    while (QUALIFIERS.has(tokens[i]?.text)) i++;
+    if (is("precision")) {
+      i = past(tokens, i, ";") + 1;
+      continue;
+    }
+    if (is("struct")) {
+      names.push(tokens[i + 1]?.text ?? "");
+      i = past(tokens, i, "{");
+      i = past(tokens, i + 1, "}") + 1;
+    } else {
+      i++;
+    }
+    while (is("[")) i = past(tokens, i + 1, "]") + 1;
+    if (tokens[i + 1]?.text === "(") {
+      names.push(tokens[i].text);
+      i = past(tokens, i + 2, ")") + 1;
+      i = is("{") ? past(tokens, i + 1, "}") + 1 : i + 1;
+      continue;
+    }
+    while (i < tokens.length && !is(";")) {
+      if (NAMED.test(tokens[i].text)) names.push(tokens[i].text);
+      i = past(tokens, i, ",", ";");
+      if (is(",")) i++;
+    }
+    i++;
+  }
+  return names;
+}
+
+/** Where the first of `ends` is from `i` on, outside every bracket opened since. */
+function past(tokens: readonly Token[], i: number, ...ends: readonly string[]): number {
+  for (let depth = 0; i < tokens.length; i++) {
+    const { text } = tokens[i];
+    if (depth === 0 && ends.includes(text)) return i;
+    if ("([{".includes(text)) depth++;
+    if (")]}".includes(text)) depth--;
+  }
+  return i;
+}
+
+/** Where the names of structs' members stand: they are read behind a dot, where no name is changed. */
+function membersOf(tokens: readonly Token[]): ReadonlySet<number> {
+  const members = new Set<number>();
+  tokens.forEach(({ text }, i) => {
+    if (text !== "struct") return;
+    const from = past(tokens, i, "{") + 1;
+    const to = past(tokens, from, "}");
+    for (let at = from + 1; at < to; at++) {
+      const isName = NAMED.test(tokens[at].text) && [";", ",", "["].includes(tokens[at + 1]?.text);
+      if (isName && tokens[at - 1].text !== "[" && !QUALIFIERS.has(tokens[at].text)) members.add(tokens[at].at);
+    }
+  });
+  return members;
+}
+
+function tokensOf(text: string): readonly Token[] {
+  return [...text.matchAll(TOKENS)].map(({ 0: one, index }) => ({ text: one, at: index }));
+}
+
+function blanked(text: string, what: RegExp): string {
+  return text.replace(what, (one) => one.replace(/[^\n]/g, " "));
+}

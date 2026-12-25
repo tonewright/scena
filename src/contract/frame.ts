@@ -12,7 +12,7 @@ export type Frame = {
   readonly draws: readonly Draw[];
   readonly camera: Camera;
   readonly light: Light;
-  /** What a shading takes for the whole frame, by the shading's name. */
+  /** What a look or a layer takes for the whole frame, by its own name, made by its `lit`. */
   readonly scene?: Readonly<Record<string, Values>>;
   /**
    * By mesh: twelve numbers a bone, a 3x4 matrix row by row that takes a vertex from rest to the pose, the inverse of

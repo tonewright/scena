@@ -82,6 +82,25 @@ viewer.texture("soft", { format: "rgba8", width: 4, height: 1, srgb: false, data
 export const roof = toon.material({ colour: css("#d9a33c"), textures: { ramp: "soft" }, values: { deep: css("#8c3b2a") } });
 ```
 
+**Lay something over it.** A layer is written once and lies on any look. The two are joined in one shader, so it costs no
+pass of its own:
+
+```ts
+import { layer, layered, plain } from "@tonewright/scena";
+
+const frost = layer({
+  name: "frost",
+  values: { much: "float" },
+  shade: `
+vec3 shade(Surface s, Light l, vec3 under) {
+  return mix(under, vec3(0.8, 0.9, 1.0), material.much * max(dot(s.normal, l.up), 0.0));
+}`,
+});
+
+export const frosted = layered(plain, frost);           // a look like any other, for the viewer to hold
+export const step = frosted.material({ base: "stone" }, { frost: { values: { much: 0.7 } } });
+```
+
 `viewer.shading(it)` holds one later, or in place of the one of its name. A shader that does not compile says so by its own line, and what was worn stays on
 screen. [SHADINGS](docs/SHADINGS.md) is the whole of what a look can read.
 

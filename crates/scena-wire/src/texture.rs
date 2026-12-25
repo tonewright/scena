@@ -43,7 +43,7 @@ pub enum Channel {
 
 /// A texture's levels, largest first, laid end to end in as many pieces as they lie in.
 #[derive(Debug, Clone, Copy)]
-pub struct Texture<'a> {
+pub struct Texture<'p, 'a> {
     /// How the bytes are laid out.
     pub format: Format,
     /// The size of the largest level given.
@@ -52,8 +52,8 @@ pub struct Texture<'a> {
     pub height: u32,
     /// How many levels the data holds; the rest are made.
     pub levels: u32,
-    /// The levels' bytes.
-    pub data: &'a [&'a [u8]],
+    /// The levels' bytes: the pieces are lent to the payload, and the list of them only until they are added.
+    pub data: &'p [&'a [u8]],
     /// Folded down on the GPU to this size, a whole fraction of its own.
     pub drawn: Option<(u32, u32)>,
     /// Whether its colour is stored as sRGB.
@@ -64,9 +64,9 @@ pub struct Texture<'a> {
     pub repeats: bool,
 }
 
-impl<'a> Texture<'a> {
+impl<'p, 'a> Texture<'p, 'a> {
     /// A texture of one level, drawn as large as it is and held at its edges; set the rest on it.
-    pub fn new(format: Format, width: u32, height: u32, srgb: bool, data: &'a [&'a [u8]]) -> Self {
+    pub fn new(format: Format, width: u32, height: u32, srgb: bool, data: &'p [&'a [u8]]) -> Self {
         Self { format, width, height, levels: 1, data, drawn: None, srgb, keep: None, repeats: false }
     }
 

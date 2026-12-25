@@ -35,7 +35,7 @@ fn a_payload_is_the_bytes_the_page_reads() {
     payload.key("card ✦", &Key { name: "wide", vertices: &[2], deltas: &[[1.0, 0.0, 0.0]], facing: None }).unwrap();
     payload.texture("skin", &half).unwrap();
     payload.texture("dot", &Texture::new(Format::Rgba8, 1, 1, true, &[&[1, 2, 3, 4]])).unwrap();
-    payload.own(*b"xtra", 7, &[9, 8, 7]).unwrap();
+    payload.own(*b"xtra", 7, vec![9, 8, 7]).unwrap();
     let told = payload.finish().unwrap();
 
     if std::env::var_os("BLESS").is_some() {
@@ -66,7 +66,7 @@ fn a_name_is_held_once_and_a_key_may_come_without_its_mesh() {
     payload.mesh("a", &plain()).unwrap();
     assert_eq!(payload.mesh("a", &plain()), Err(Error::Twice("a".into())));
     assert_eq!(payload.key("b", &Key { name: "k", vertices: &[9], deltas: &[[0.0; 3]], facing: None }), Ok(()));
-    assert_eq!(payload.own(*b"MESH", 0, &[]), Err(Error::Tag(*b"MESH")));
+    assert_eq!(payload.own(*b"MESH", 0, Vec::new()), Err(Error::Tag(*b"MESH")));
 }
 
 #[test]

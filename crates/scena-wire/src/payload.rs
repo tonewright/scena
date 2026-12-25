@@ -3,6 +3,7 @@
 
 //! The payload: a header, a table of where each array lies, then the arrays.
 
+use std::borrow::Cow;
 use std::collections::HashSet;
 
 use bytemuck::{cast_slice, Pod};
@@ -118,7 +119,7 @@ impl<'a> Payload<'a> {
     }
 
     /// Add a texture by the name a viewer is to hold it by.
-    pub fn texture(&mut self, name: &str, texture: &Texture<'a>) -> Result<(), Error> {
+    pub fn texture(&mut self, name: &str, texture: &Texture<'_, 'a>) -> Result<(), Error> {
         let Some(wanted) = texture.wanted() else {
             return Err(Error::Size(name.into()));
         };
@@ -135,12 +136,16 @@ impl<'a> Payload<'a> {
         Ok(())
     }
 
-    /// Add bytes of the caller's own, which Scena hands on unread: `tag` begins with `x`, and `of` is the caller's.
-    pub fn own(&mut self, tag: [u8; 4], of: u32, bytes: &'a [u8]) -> Result<(), Error> {
+    /// Add bytes of the caller's own, lent or handed over, which Scena hands on unread: `tag` begins with `x`, and `of` is the
+    /// caller's.
+    pub fn own(&mut self, tag: [u8; 4], of: u32, bytes: impl Into<Cow<'a, [u8]>>) -> Result<(), Error> {
         if tag[0] != b'x' {
             return Err(Error::Tag(tag));
         }
-        self.section(&tag, of, [Piece::Lent(bytes)]);
+        self.section(&tag, of, [match bytes.into() {
+            Cow::Owned(bytes) => Piece::Own(bytes),
+            Cow::Borrowed(bytes) => Piece::Lent(bytes),
+        }]);
         Ok(())
     }
 

@@ -78,22 +78,28 @@ export class Shape {
   private facing(runs: readonly Placed[], first: number, end: number): Facing {
     const normals = this.faces.normals.slice(first * 4, end * 4);
     const tangents = this.faces.tangents.slice(first * 4, end * 4);
+    // Four bytes as one number, as each vertex's are written whole.
+    const [facingNormal, facingTangent] = [wide(normals), wide(tangents)];
     const turned = new Uint8Array(end - first);
     for (let at = runs.length - 1; at >= 0; at--) {
       const { key: { vertices, facing }, from, to } = runs[at];
       if (!facing) continue;
+      const turns = wide(facing);
       for (let i = from; i < to; i++) {
         const v = vertices[i] - first;
         if (v < 0 || v >= turned.length || turned[v] === 1) continue;
         turned[v] = 1;
-        for (let n = 0; n < 4; n++) {
-          if (normals.length > 0) normals[v * 4 + n] = facing[i * 8 + n];
-          if (tangents.length > 0) tangents[v * 4 + n] = facing[i * 8 + 4 + n];
-        }
+        if (v < facingNormal.length) facingNormal[v] = turns[i * 2];
+        if (v < facingTangent.length) facingTangent[v] = turns[i * 2 + 1];
       }
     }
     return { normals, tangents };
   }
+}
+
+/** The same bytes four at a time; they begin a buffer of their own. */
+function wide({ buffer, byteOffset, length }: Int8Array): Int32Array {
+  return new Int32Array(buffer, byteOffset, length >> 2);
 }
 
 function runsOf(vertices: Uint32Array): Run[] {

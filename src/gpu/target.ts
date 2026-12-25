@@ -27,7 +27,8 @@ export function targetOf(gpu: Gpu, colour: WebGLTexture | null, depth: WebGLText
     gl.drawBuffers([gl.NONE]);
     gl.readBuffer(gl.NONE);
   }
-  return checked(gl, target);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  return target;
 }
 
 /** A framebuffer of `samples` a pixel, colour in half floats, and depth. */
@@ -42,14 +43,11 @@ export function sampled(gpu: Gpu, width: number, height: number): { target: WebG
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER, at, gl.RENDERBUFFER, buffer);
     return buffer;
   });
-  return { target: checked(gl, target), buffers };
-}
-
-function checked(gl: WebGL2RenderingContext, target: WebGLFramebuffer): WebGLFramebuffer {
+  // The largest is asked for all, as each asking waits for the GPU.
   const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   if (status !== gl.FRAMEBUFFER_COMPLETE && !gl.isContextLost()) throw new ScenaError("The GPU has no room for the buffers a picture is drawn in.");
-  return target;
+  return { target, buffers };
 }
 
 /** The pixels of a run of the target bound now, bottom row first, once the GPU has drawn them; null where it was lost. */

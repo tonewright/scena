@@ -1,5 +1,5 @@
 import { css, GLTF, layer, layered, orbit, plain, shading, STUDIO, type Box, type Draw, type Frame, type Mesh, type Viewer } from "../../src/index.ts";
-import { knot, sphere, square, texels } from "../shapes.ts";
+import { knot, placed, sphere, square, texels } from "../shapes.ts";
 
 /** Adds a scene to a viewer and returns the frame to draw, on a canvas of `size` CSS pixels. */
 export type Scene = (viewer: Viewer, size: { width: number; height: number }) => Frame;
@@ -37,6 +37,11 @@ vec3 shade(Surface s, Light l) {
   return s.colour * (0.12 + 0.35 * day) + s.colour * l.sky * 4.0 * pow(edge, 2.0) * (1.0 - closed());
 }`,
 });
+
+/** The camera and light for a picture of `box`, seen from the front and `raised` above it. */
+function facing(box: Box, size: { width: number; height: number }, raised = 0): Pick<Frame, "camera" | "light"> {
+  return { camera: orbit.camera(orbit.turn(orbit.frame(box, size), 0, raised), size.width / size.height, box), light: STUDIO };
+}
 
 function seen(viewer: Viewer, { width, height }: { width: number; height: number }, meshes: readonly string[], turned = 0.45, raised = 0.12): Pick<Frame, "camera" | "light"> {
   const whole = viewer.box(...meshes)!;
@@ -98,18 +103,16 @@ export const SCENES: Readonly<Record<string, Scene>> = {
     viewer.shading(velvet);
     viewer.mesh("knot", knot(2, 3, 0.26));
     viewer.mesh("floor", square(12, [0, 0, -1.8]));
-    const at = (x: number, turn: number) => new Float32Array([Math.cos(turn), Math.sin(turn), 0, 0, -Math.sin(turn), Math.cos(turn), 0, 0, 0, 0, 1, 0, x, 0, 0, 1]);
     const draws: Draw[] = [
       { mesh: "floor", material: plain.material({ colour: paper }), outline: false },
-      { mesh: "knot", place: at(3.7, 0.2), material: plain.material({ colour: red, values: { gloss: 0.85 } }) },
-      { mesh: "knot", place: at(0, 0), material: toon.material({ colour: css("#f2b84b"), values: { deep: css("#8c3b2a"), steps: 2 } }) },
-      { mesh: "knot", place: at(-3.7, -0.2), material: velvet.material({ colour: teal }), outline: false },
+      { mesh: "knot", place: placed([3.7, 0, 0], 0.2), material: plain.material({ colour: red, values: { gloss: 0.85 } }) },
+      { mesh: "knot", place: placed([0, 0, 0]), material: toon.material({ colour: css("#f2b84b"), values: { deep: css("#8c3b2a"), steps: 2 } }) },
+      { mesh: "knot", place: placed([-3.7, 0, 0], -0.2), material: velvet.material({ colour: teal }), outline: false },
     ];
     const box: Box = { min: [-5.4, -0.8, -1.8], max: [5.4, 0.8, 1.7] };
     return {
+      ...facing(box, size, 0.12),
       draws,
-      camera: orbit.camera(orbit.turn(orbit.frame(box, size), 0, 0.12), size.width / size.height, box),
-      light: STUDIO,
       scene: { toon: toon.lit({ edge: 0.04 }) },
       outline: line,
     };
@@ -118,7 +121,7 @@ export const SCENES: Readonly<Record<string, Scene>> = {
   "hero": (viewer, size) => {
     const { draws, ...frame } = SCENES["three looks"](viewer, size);
     const box: Box = { min: [-5.4, -0.8, -1.75], max: [5.4, 0.8, 1.55] };
-    return { ...frame, draws: draws.slice(1), camera: orbit.camera(orbit.turn(orbit.frame(box, size), 0, -0.06), size.width / size.height, box), finish: { floor: 0.3 } };
+    return { ...frame, ...facing(box, size, -0.06), draws: draws.slice(1), finish: { floor: 0.3 } };
   },
 
   "layers and their lines": (viewer, size) => {
@@ -182,22 +185,16 @@ export const SCENES: Readonly<Record<string, Scene>> = {
     viewer.mesh("left", kept((x, y, z) => [-x, y, z], { up: "+z", facing: "+y", hand: "left", winding: "cw" }, -127));
     viewer.mesh("bare", { ...card, tangents: undefined });
     viewer.mesh("flat", { ...sphere(0.8, [0, 0, 0], 6), normals: undefined, tangents: undefined });
-    const beside = (at: number, axis: number) => {
-      const place = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
-      place[12 + axis] = at;
-      return place;
-    };
     const material = plain.material({ colour: red, textures: { normal: "bump" }, values: { gloss: 0.5 } });
     const box: Box = { min: [-4.4, -0.8, -0.8], max: [4.4, 0.8, 0.8] };
     return {
-      camera: orbit.camera(orbit.frame(box, size), size.width / size.height, box),
-      light: STUDIO,
+      ...facing(box, size),
       draws: [
-        { mesh: "own", place: beside(3.6, 0), material },
-        { mesh: "gltf", place: beside(-1.8, 0), material },
-        { mesh: "left", place: beside(0, 0), material },
-        { mesh: "bare", place: beside(-1.8, 0), material },
-        { mesh: "flat", place: beside(-3.6, 0), material: plain.material({ colour: teal }) },
+        { mesh: "own", place: placed([3.6, 0, 0]), material },
+        { mesh: "gltf", place: placed([-1.8, 0, 0]), material },
+        { mesh: "left", place: placed([0, 0, 0]), material },
+        { mesh: "bare", place: placed([-1.8, 0, 0]), material },
+        { mesh: "flat", place: placed([-3.6, 0, 0]), material: plain.material({ colour: teal }) },
       ],
     };
   },
@@ -219,7 +216,7 @@ export const SCENES: Readonly<Record<string, Scene>> = {
     names.forEach((name, at) => viewer.mesh(name, column(1.6 - at * 1.6)));
     const { positions } = column(-1.6);
     const middle = Uint32Array.from({ length: positions.length / 3 }, (_, v) => v).filter((v) => Math.abs(positions[v * 3 + 2]) < 0.5);
-    viewer.keys("wide", [{ name: "belt", vertices: middle, deltas: Float32Array.from(middle).length ? new Float32Array([...middle].flatMap((v) => [(positions[v * 3] + 1.6) * 0.9, positions[v * 3 + 1] * 0.9, 0])) : new Float32Array(0) }]);
+    viewer.keys("wide", [{ name: "belt", vertices: middle, deltas: new Float32Array([...middle].flatMap((v) => [(positions[v * 3] + 1.6) * 0.9, positions[v * 3 + 1] * 0.9, 0])) }]);
     const lean = 0.7;
     const poses = { bent: new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, Math.cos(lean), 0, Math.sin(lean), 0, 0, 1, 0, 0, -Math.sin(lean), 0, Math.cos(lean), 0]) };
     return {
@@ -235,8 +232,7 @@ export const SCENES: Readonly<Record<string, Scene>> = {
     viewer.mesh("ball", sphere(1));
     const box: Box = { min: [-1.4, -1, -1.7], max: [1.4, 1, 1.2] };
     return {
-      camera: orbit.camera(orbit.frame(box, size), size.width / size.height, box),
-      light: STUDIO,
+      ...facing(box, size),
       draws: [{ mesh: "ball", material: plain.material({ colour: [2.4, 0.9, 0.3], values: { gloss: 0.9 } }) }],
       finish: { bloom: { threshold: 0.8, strength: 0.7, halo: 2 }, floor: 0.35 },
     };

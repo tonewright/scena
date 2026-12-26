@@ -1,4 +1,5 @@
 import { css, orbit, plain, STUDIO, Viewer, type Frame } from "../src/index.ts";
+import { contextOf } from "../src/gpu/context.ts";
 import { character, draws, keys, LAYERS, PARTS, pose, sheet } from "./model.ts";
 
 /** The median of a frame's page time and GPU time, in milliseconds. */
@@ -31,7 +32,7 @@ async function measure(frames: number): Promise<Measured> {
   const sheets = [...Array.from({ length: LAYERS }, (_, at) => [`base${at}`, sheet(1024, true)] as const), ...[0, 1, 2, 3].map((at) => [`normal${at}`, sheet(512, false)] as const)];
   const materials = Array.from({ length: PARTS }, (_, at) => plain.material({ base: `base${at % LAYERS}`, textures: { normal: `normal${at % 4}` }, values: { gloss: (at % 6) / 6 } }));
 
-  const gl = canvas.getContext("webgl2", { alpha: true, antialias: false, depth: false, premultipliedAlpha: true })!;
+  const gl = contextOf(canvas);
   const drained = () => {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));

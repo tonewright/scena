@@ -1,7 +1,7 @@
 import { ScenaError } from "../contract/error.ts";
 import type { Gpu } from "./gpu.ts";
 
-/** A texture to draw into and read after. */
+/** A texture with one level and no mips: to draw into, or to hold data. */
 export function picture(gpu: Gpu, format: number, width: number, height: number, filter: number): WebGLTexture {
   const { gl } = gpu;
   const texture = gl.createTexture();
@@ -15,7 +15,7 @@ export function picture(gpu: Gpu, format: number, width: number, height: number,
   return texture;
 }
 
-/** A framebuffer over the textures given. */
+/** A framebuffer that draws into the given textures. */
 export function targetOf(gpu: Gpu, colour: WebGLTexture | null, depth: WebGLTexture | null = null): WebGLFramebuffer {
   const { gl } = gpu;
   const target = gl.createFramebuffer();
@@ -23,7 +23,7 @@ export function targetOf(gpu: Gpu, colour: WebGLTexture | null, depth: WebGLText
   if (colour) gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, colour, 0);
   if (depth) gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depth, 0);
   if (!colour) {
-    // Both none, or a target of depth alone is incomplete.
+    // Without a colour texture both must be none, or the framebuffer is incomplete.
     gl.drawBuffers([gl.NONE]);
     gl.readBuffer(gl.NONE);
   }
@@ -31,7 +31,7 @@ export function targetOf(gpu: Gpu, colour: WebGLTexture | null, depth: WebGLText
   return target;
 }
 
-/** A framebuffer of `samples` a pixel, colour in half floats, and depth. */
+/** A multisampled framebuffer with half-float colour, and depth. */
 export function sampled(gpu: Gpu, width: number, height: number): { target: WebGLFramebuffer; buffers: WebGLRenderbuffer[] } {
   const { gl } = gpu;
   const target = gl.createFramebuffer();
@@ -43,16 +43,23 @@ export function sampled(gpu: Gpu, width: number, height: number): { target: WebG
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER, at, gl.RENDERBUFFER, buffer);
     return buffer;
   });
-  // The largest is asked for all, as each asking waits for the GPU.
+  // Only this framebuffer is checked, because it is the largest and each check waits for the GPU.
   const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   if (status !== gl.FRAMEBUFFER_COMPLETE && !gl.isContextLost()) throw new ScenaError("The GPU has no room for the buffers a picture is drawn in.");
   return { target, buffers };
 }
 
-/** The pixels of a run of the target bound now, bottom row first, once the GPU has drawn them; null where it was lost. */
+/** `read`'s rows from the top down, as `ImageData` stores them. */
+export function upright(rows: Uint8Array, width: number, height: number): Uint8ClampedArray<ArrayBuffer> {
+  const data = new Uint8ClampedArray(rows.length);
+  for (let row = 0; row < height; row++) data.set(rows.subarray(row * width * 4, (row + 1) * width * 4), (height - 1 - row) * width * 4);
+  return data;
+}
+
+/** The pixels of a rectangle of the bound target, bottom row first, once the GPU has drawn them; null if the context is lost. */
 export function read(gl: WebGL2RenderingContext, x: number, y: number, width: number, height: number): Promise<Uint8Array | null> {
-  // Through a buffer and a fence: read into memory, the page waits for the GPU, 3 to 10 ms in Chromium whatever the GPU.
+  // Read through a buffer and a fence. Reading into memory makes the page wait for the GPU, 3 to 10 ms in Chromium.
   const buffer = gl.createBuffer();
   gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer);
   gl.bufferData(gl.PIXEL_PACK_BUFFER, width * height * 4, gl.STREAM_READ);
@@ -64,7 +71,7 @@ export function read(gl: WebGL2RenderingContext, x: number, y: number, width: nu
     const look = () => {
       if (gl.isContextLost() || !fence) return resolve(null);
       const status = gl.getSyncParameter(fence, gl.SYNC_STATUS) as number | null;
-      // A context lost and back between two looks answers nothing for a fence it no longer has.
+      // Null if the context was lost and restored since the last check, because the fence is gone.
       if (status === null) return resolve(null);
       if (status !== gl.SIGNALED) return void setTimeout(look, 1);
       const pixels = new Uint8Array(width * height * 4);

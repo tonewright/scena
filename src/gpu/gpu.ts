@@ -11,6 +11,8 @@ export class Gpu {
   /** Samples per pixel of a multisampled target, 4 at most. More makes no visible difference to edges. */
   readonly samples: number;
   readonly anisotropy: number;
+  /** The largest width or height of a texture. */
+  readonly side: number;
   /** The alignment of an offset into a uniform buffer, in bytes. */
   readonly alignment: number;
   /** The most bytes one uniform block may have. */
@@ -30,6 +32,7 @@ export class Gpu {
     this.samples = Math.min(gl.getParameter(gl.MAX_SAMPLES) as number, 4);
     const slanted = gl.getExtension("EXT_texture_filter_anisotropic");
     this.anisotropy = slanted ? Math.min(16, gl.getParameter(slanted.MAX_TEXTURE_MAX_ANISOTROPY_EXT) as number) : 1;
+    this.side = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
     this.alignment = gl.getParameter(gl.UNIFORM_BUFFER_OFFSET_ALIGNMENT) as number;
     this.block = gl.getParameter(gl.MAX_UNIFORM_BLOCK_SIZE) as number;
     this.empty = gl.createVertexArray();

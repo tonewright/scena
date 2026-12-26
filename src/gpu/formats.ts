@@ -22,6 +22,12 @@ export function formatsOf(gl: WebGL2RenderingContext): readonly Format[] {
   return ["rgba8", ...taken.map(([format]) => format)];
 }
 
+/** The WebGL format a texture of this format is stored in. A block format without sRGB is stored as plain numbers. */
+export function storedAs(gl: WebGL2RenderingContext, format: Format, srgb: boolean): number {
+  if (format === "rgba8") return srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8;
+  return (srgb ? BLOCK_FORMATS[format].srgb : null) ?? BLOCK_FORMATS[format].linear;
+}
+
 /** The width and height of a texture's level. */
 export function sideOf(width: number, height: number, level: number): readonly [number, number] {
   return [Math.max(1, Math.floor(width / 2 ** level)), Math.max(1, Math.floor(height / 2 ** level))];

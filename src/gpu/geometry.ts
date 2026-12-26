@@ -7,6 +7,7 @@ import { Shape } from "../keys/shape.ts";
 import { boxOf, moved, type Box } from "../math/box.ts";
 import { multiply, type Mat4 } from "../math/matrix.ts";
 import type { Gpu } from "./gpu.ts";
+import { picture } from "./target.ts";
 
 let changes = 0;
 
@@ -82,9 +83,14 @@ export class Geometry {
     gpu.array(null);
   }
 
+  /** The matrix from its own space to Scena's, after `place` in its own axes. */
+  standsAt(place: Mat4 | undefined): Mat4 {
+    return place ? multiply(this.stands, place) : this.stands;
+  }
+
   /** Its box at rest in Scena's space, transformed by `place`. */
   boxAt(place: Mat4 | undefined): Box {
-    return place ? moved(multiply(this.stands, place), this.own) : this.box;
+    return place ? moved(this.standsAt(place), this.own) : this.box;
   }
 
   /** Set its shape keys, replacing the ones it had. */
@@ -165,12 +171,7 @@ export class Geometry {
     const rows = Math.ceil(this.bones / BONES_A_ROW);
     if (this.palette?.rows !== rows) {
       if (this.palette) gpu.forget(this.palette.texture);
-      const texture = gl.createTexture();
-      gpu.edit(texture);
-      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, BONES_A_ROW * 3, rows);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-      this.palette = { texture, rows };
+      this.palette = { texture: picture(gpu, gl.RGBA32F, BONES_A_ROW * 3, rows, gl.NEAREST), rows };
     }
     gpu.edit(this.palette.texture);
     for (let row = 0; row < rows; row++) {

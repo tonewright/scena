@@ -60,7 +60,7 @@ export function stage(gl: WebGL2RenderingContext, frame: Frame, meshes: Readonly
     if (!places) stood.set(geometry.stands, (places = new Map()));
     let one = places.get(at);
     if (!one) {
-      const eyes = multiply(view, at ? multiply(geometry.stands, at) : geometry.stands);
+      const eyes = multiply(view, geometry.standsAt(at));
       const hand = mirrors(eyes) < 0 ? -1 : 1;
       const turn = normalsOf(eyes);
       places.set(at, (one = { eyes, turn, hand, ccw: { eyes, turn, hand, front: hand > 0 ? gl.CCW : gl.CW }, cw: { eyes, turn, hand, front: hand > 0 ? gl.CW : gl.CCW } }));

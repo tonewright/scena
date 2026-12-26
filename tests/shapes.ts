@@ -1,4 +1,5 @@
-import { SCENA, type Mesh, type Vec3 } from "../src/index.ts";
+import { SCENA, type Mat4, type Mesh, type Vec3 } from "../src/index.ts";
+import { cross, plus, scaled, unit } from "../src/math/vector.ts";
 
 type Point = { at: Vec3; normal: Vec3; tangent: Vec3 };
 
@@ -33,7 +34,7 @@ export function sphere(radius: number, centre: Vec3 = [0, 0, 0], fine = 64): Mes
   return grid(fine * 2, fine, (u, v) => {
     const [round, up] = [u * Math.PI * 2, (v - 0.5) * Math.PI];
     const normal: Vec3 = [Math.cos(up) * Math.cos(round), Math.cos(up) * Math.sin(round), Math.sin(up)];
-    return { at: [centre[0] + normal[0] * radius, centre[1] + normal[1] * radius, centre[2] + normal[2] * radius], normal, tangent: [-Math.sin(round), Math.cos(round), 0] };
+    return { at: plus(centre, scaled(normal, radius)), normal, tangent: [-Math.sin(round), Math.cos(round), 0] };
   });
 }
 
@@ -54,21 +55,20 @@ export function knot(turns: number, twists: number, thick: number, fine = 1): Me
     const r = 1 + 0.45 * Math.cos(twists * a);
     return [r * Math.cos(turns * a), 0.45 * Math.sin(twists * a), r * Math.sin(turns * a)];
   };
-  const less = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-  const crossed = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-  const even = (v: Vec3): Vec3 => {
-    const length = Math.hypot(...v) || 1;
-    return [v[0] / length, v[1] / length, v[2] / length];
-  };
   return grid(Math.round(480 * fine), Math.round(40 * fine), (u, v) => {
     const [at, next] = [path(u), path(u + 1e-3)];
-    const along = even(less(next, at));
-    const side = even(crossed(along, [at[0] + next[0], at[1] + next[1], at[2] + next[2]]));
-    const up = crossed(side, along);
+    const along = unit(plus(next, scaled(at, -1)));
+    const side = unit(cross(along, plus(at, next)));
+    const up = cross(side, along);
     const a = v * Math.PI * 2;
-    const normal: Vec3 = [0, 1, 2].map((i) => Math.cos(a) * side[i] + Math.sin(a) * up[i]) as unknown as Vec3;
-    return { at: [at[0] + normal[0] * thick, at[1] + normal[1] * thick, at[2] + normal[2] * thick], normal, tangent: along };
+    const normal = plus(scaled(side, Math.cos(a)), scaled(up, Math.sin(a)));
+    return { at: plus(at, scaled(normal, thick)), normal, tangent: along };
   });
+}
+
+/** A transform for `place`: turned about the up axis, then moved to `at`. */
+export function placed([x, y, z]: Vec3, turn = 0): Mat4 {
+  return new Float32Array([Math.cos(turn), Math.sin(turn), 0, 0, -Math.sin(turn), Math.cos(turn), 0, 0, 0, 0, 1, 0, x, y, z, 1]);
 }
 
 /** A texture made texel by texel, RGBA from 0 to 255. */

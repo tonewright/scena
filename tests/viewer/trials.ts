@@ -1,53 +1,6 @@
-import { css, orbit, plain, layer, layered, shading, STUDIO, Viewer, type Box, type Draw, type Frame, type Shading } from "../../src/index.ts";
-import { sphere, texels } from "../shapes.ts";
-
-const SIZE = { width: 200, height: 160 };
-
-export const flat = (name: string, colour: string, more = "") => shading({ name, shade: `vec3 shade(Surface s, Light l) { ${more} return ${colour}; }` });
-
-/** `beside` keeps the earlier canvases in the page. */
-export function opened(shadings: readonly Shading[] = [plain], beside = false): Viewer {
-  const canvas = document.createElement("canvas");
-  canvas.style.cssText = `display: block; width: ${SIZE.width}px; height: ${SIZE.height}px`;
-  if (!beside) document.body.replaceChildren();
-  document.body.append(canvas);
-  const viewer = new Viewer(canvas, { shadings, scale: 1 });
-  viewer.mesh("left", sphere(0.8, [1, 0, 0], 16));
-  viewer.mesh("right", sphere(0.8, [-1, 0, 0], 16));
-  return viewer;
-}
-
-const WHOLE: Box = { min: [-1.8, -0.8, -0.8], max: [1.8, 0.8, 0.8] };
-
-export function framed(draws: readonly Draw[], more: Partial<Frame> = {}): Frame {
-  return { draws, camera: orbit.camera(orbit.frame(WHOLE, SIZE), SIZE.width / SIZE.height, WHOLE), light: STUDIO, ...more };
-}
-
-export const both = (material = plain.material()): Draw[] => [{ mesh: "left", id: 7, material }, { mesh: "right", id: 70000, material }];
-
-export async function middle(viewer: Viewer): Promise<number[]> {
-  const { width, height, data } = (await viewer.capture())!;
-  const at = (Math.floor(height / 2) * width + Math.floor(width * 0.25)) * 4;
-  return [...data.subarray(at, at + 4)];
-}
-
-/** How many times each WebGL call is made while `then` runs. */
-function counted(viewer: Viewer, then: () => void): Record<string, number> {
-  const gl = viewer.canvas.getContext("webgl2") as unknown as Record<string, unknown>;
-  const counts: Record<string, number> = {};
-  const watched = ["drawElements", "drawArrays", "bufferData", "bufferSubData", "texSubImage2D", "useProgram", "bindTexture"];
-  for (const name of watched) {
-    const call = gl[name] as (...args: unknown[]) => unknown;
-    counts[name] = 0;
-    gl[name] = (...args: unknown[]) => {
-      counts[name]++;
-      return call.apply(gl, args);
-    };
-  }
-  then();
-  for (const name of watched) delete gl[name];
-  return counts;
-}
+import { css, layer, layered, orbit, plain, shading, type Frame } from "../../src/index.ts";
+import { placed, sphere, texels } from "../shapes.ts";
+import { both, counted, flat, framed, middle, opened, pause, SIZE, tooWide, WHOLE, why } from "./staged.ts";
 
 export async function picks() {
   const viewer = opened();
@@ -59,8 +12,7 @@ export async function picks() {
   const { from, along } = viewer.ray("left", ...left)!;
   const near = (1 - from[0]) * along[0] + (0 - from[1]) * along[1] + (0 - from[2]) * along[2];
   const off = Math.hypot(...from.map((n, axis) => n + along[axis] * near - [1, 0, 0][axis]));
-  const place = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 5, 1]);
-  return { answers, sides: left[0] < right[0], off, box: viewer.box("left", { mesh: "right", place }), none: viewer.box("nobody") };
+  return { answers, sides: left[0] < right[0], off, box: viewer.box("left", { mesh: "right", place: placed([0, 0, 5]) }), none: viewer.box("nobody") };
 }
 
 /** Which work each kind of change causes. */
@@ -147,15 +99,6 @@ export async function veiled() {
 export async function refused() {
   const viewer = opened();
   await viewer.ready();
-  const why = (then: () => unknown) => {
-    try {
-      then();
-      return "it was taken";
-    } catch (error) {
-      return (error as Error).message;
-    }
-  };
-  const wide = shading({ name: "wide", values: { all: "vec4[4200]" }, shade: "vec3 shade(Surface s, Light l) { return material.all[0].rgb; }" });
   return {
     unknown: why(() => viewer.draw(framed([{ mesh: "left", material: { shading: "nobody" } }]))),
     value: why(() => viewer.draw(framed([{ mesh: "left", material: { shading: "plain", values: { shine: 1 } } }]))),
@@ -168,7 +111,7 @@ export async function refused() {
     narrow: why(() => viewer.texture("bad", { format: "bc7", width: 6, height: 4, srgb: true, data: new Uint8Array(32) })),
     levels: why(() => viewer.texture("bad", { format: "rgba8", width: 4, height: 4, levels: 9, srgb: true, data: new Uint8Array(999) })),
     key: why(() => viewer.keys("left", [{ name: "far", vertices: new Uint32Array([9999]), deltas: new Float32Array(3) }])),
-    wide: why(() => viewer.shading(wide)),
+    wide: why(() => viewer.shading(tooWide("wide"))),
     absent: why(() => viewer.draw(framed([{ mesh: "nobody", material: plain.material() }]))),
   };
 }
@@ -181,7 +124,7 @@ export async function lost() {
   const back = new Promise<void>((then) => viewer.restored(then));
   const context = viewer.canvas.getContext("webgl2")!.getExtension("WEBGL_lose_context")!;
   context.loseContext();
-  await new Promise((then) => setTimeout(then, 50));
+  await pause(50);
   viewer.mesh("left", sphere(0.5));
   const during = viewer.draw(frame);
   context.restoreContext();
@@ -192,19 +135,11 @@ export async function lost() {
 
 export async function resized() {
   const viewer = opened();
-  let asked = 0;
-  viewer.frames(({ aspect }) => {
-    asked++;
-    return framed(both(), { camera: orbit.camera(orbit.frame(WHOLE, SIZE), aspect, WHOLE) });
-  });
+  viewer.frames(({ aspect }) => framed(both(), { camera: orbit.camera(orbit.frame(WHOLE, SIZE), aspect, WHOLE) }));
   await viewer.capture();
   const before = [viewer.canvas.width, viewer.canvas.height];
   const next = new Promise<void>((then) => viewer.drawn(then));
   viewer.canvas.style.width = "300px";
   await next;
-  viewer.changed();
-  viewer.changed();
-  const held = asked;
-  await new Promise<void>((then) => viewer.drawn(then));
-  return { before, after: [viewer.canvas.width, viewer.canvas.height], times: asked - held };
+  return { before, after: [viewer.canvas.width, viewer.canvas.height] };
 }

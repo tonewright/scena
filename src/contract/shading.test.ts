@@ -16,12 +16,12 @@ describe("a shading", () => {
 
   it.each([
     [{ textures: ["Weave"] }, "names something Weave"],
-    [{ textures: ["scene"] }, "names a texture scene, which is a word of Scena's"],
+    [{ textures: ["scene"] }, "names a texture scene, which is a reserved name"],
     [{ textures: ["a", "a"] }, "names a texture twice"],
     [{ textures: Array.from({ length: 12 }, (_, at) => `t${at}`) }, "reads 12 textures, and 11 is the most"],
-    [{ values: { much: "double" } }, "says much is a double"],
-    [{ values: { much: "vec2[0]" } }, "says much is a vec2[0]"],
-    [{ facts: { damp: "float[2]" } }, "says the fact damp is a row, float[2]"],
+    [{ values: { much: "double" } }, "declares much as double"],
+    [{ values: { much: "vec2[0]" } }, "declares much as vec2[0]"],
+    [{ facts: { damp: "float[2]" } }, "declares the fact damp as float[2], and a fact cannot be an array"],
     [{ outline: "vec3 line() {}" }, "has an outline with no `vec3 outline(Surface s, vec3 line)`"],
     [{ shade: "vec4 shade() {}" }, "has no `vec3 shade(Surface s, Light l)`"],
     [{ surface: "void bend() {}" }, "has a surface with no `void surface(inout Surface s, Light l)`"],
@@ -41,7 +41,7 @@ describe("a shading with layers", () => {
     expect(oiled.material({ base: "skirt", values: { gloss: 0.4 } }, { oil: { textures: { mask: "spill" }, values: { deep: 2 } } }))
       .toEqual({ shading: "silk+oil", base: "skirt", textures: { oil_mask: "spill" }, values: { gloss: 0.4, oil_deep: 2 } });
     // @ts-expect-error: a layer that is not on this shading.
-    expect(() => oiled.material({}, { snow: {} })).toThrow("The shading silk+oil wears no layer snow");
+    expect(() => oiled.material({}, { snow: {} })).toThrow("The shading silk+oil has no layer snow");
     // @ts-expect-error: a value the layer does not declare.
     oiled.material({}, { oil: { values: { gloss: 2 } } });
   });
@@ -55,11 +55,11 @@ describe("a shading with layers", () => {
 
   it("is refused for a layer used twice, a name used for two things, a fact with two types, or too many textures", () => {
     // @ts-expect-error: a shading without layers takes no layer values.
-    expect(() => silk.material({}, { oil: {} })).toThrow("The shading silk wears no layer oil");
-    expect(() => layered(shading({ name: "tar", values: { oil_deep: "float" }, shade }), oil)).toThrow("The shading tar+oil names something oil_deep, as its layer oil's deep is called in it");
-    expect(() => layer({ name: "thin_oil", surface })).toThrow("The layer thin_oil is no name for a layer");
-    expect(() => layered(silk, oil, oil)).toThrow("The shading silk+oil+oil wears one name twice");
-    expect(() => layered(silk, layer({ name: "wax", facts: { damp: "vec2" }, surface }))).toThrow("says damp is a float, and its layer wax a vec2");
+    expect(() => silk.material({}, { oil: {} })).toThrow("The shading silk has no layer oil");
+    expect(() => layered(shading({ name: "tar", values: { oil_deep: "float" }, shade }), oil)).toThrow("The shading tar+oil already names something oil_deep, which is what deep of its layer oil becomes");
+    expect(() => layer({ name: "thin_oil", surface })).toThrow("The layer thin_oil is not a valid layer name");
+    expect(() => layered(silk, oil, oil)).toThrow("The shading silk+oil+oil uses one name twice");
+    expect(() => layered(silk, layer({ name: "wax", facts: { damp: "vec2" }, surface }))).toThrow("declares the fact damp as float, and its layer wax as vec2");
     expect(() => layered(silk, layer({ name: "wax", textures: Array.from({ length: 11 }, (_, at) => `t${at}`), surface }))).toThrow("reads 12 textures, and 11 is the most");
   });
 });

@@ -96,7 +96,7 @@ export class LineSets implements Pass {
       const { array, count } = this.held.get(lines);
       if (count === 0) continue;
       this.gpu.use(this.program);
-      this.program.mat4("eyes", multiply(frame.camera.view, lines.place ? multiply(geometry.stands, lines.place) : geometry.stands));
+      this.program.mat4("eyes", multiply(frame.camera.view, geometry.standsAt(lines.place)));
       this.gpu.array(array);
       gl.disable(gl.DEPTH_TEST);
       gl.enable(gl.BLEND);

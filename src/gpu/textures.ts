@@ -2,7 +2,7 @@ import { ScenaError } from "../contract/error.ts";
 import type { Format, Rect, Texture } from "../contract/texture.ts";
 import { HEAD } from "../glsl/chunks.ts";
 import { UNITS } from "../glsl/units.ts";
-import { BLOCK_FORMATS, bytesOf, formatsOf, levelsOf, sideOf } from "./formats.ts";
+import { BLOCK_FORMATS, bytesOf, formatsOf, levelsOf, sideOf, storedAs } from "./formats.ts";
 import { covering, type Gpu } from "./gpu.ts";
 import type { Program } from "./program.ts";
 
@@ -31,7 +31,6 @@ type Held = { readonly texture: WebGLTexture; readonly width: number; readonly h
 /** The textures, by name. */
 export class Textures {
   readonly formats: readonly Format[];
-  private readonly most: number;
   private readonly held = new Map<string, Held>();
   private readonly fold: Program;
   private readonly target: WebGLFramebuffer;
@@ -42,7 +41,6 @@ export class Textures {
   constructor(private readonly gpu: Gpu) {
     const { gl } = gpu;
     this.formats = formatsOf(gl);
-    this.most = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
     this.fold = gpu.compile(covering("The texture fold", FOLD, { from: UNITS.spare }));
     this.target = gl.createFramebuffer();
   }
@@ -144,7 +142,7 @@ export class Textures {
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     if (format !== "rgba8" && !isFolded(texture)) this.blocks(texture, levels);
     else {
-      gl.texStorage2D(gl.TEXTURE_2D, levelsOf(across, down), srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8, across, down);
+      gl.texStorage2D(gl.TEXTURE_2D, levelsOf(across, down), storedAs(gl, "rgba8", srgb), across, down);
       if (isFolded(texture)) this.folded(texture, made, across, down);
       else gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, across, down, gl.RGBA, gl.UNSIGNED_BYTE, data);
       gpu.edit(made);
@@ -162,8 +160,7 @@ export class Textures {
   /** Upload a block texture's levels unchanged to the bound texture. */
   private blocks({ format, width, height, data, srgb }: Texture, levels: number): void {
     const { gl } = this.gpu;
-    const blocks = BLOCK_FORMATS[format as keyof typeof BLOCK_FORMATS];
-    const stored = (srgb ? blocks.srgb : null) ?? blocks.linear;
+    const stored = storedAs(gl, format, srgb);
     gl.texStorage2D(gl.TEXTURE_2D, levels, stored, width, height);
     let at = 0;
     for (let level = 0; level < levels; level++) {
@@ -182,7 +179,7 @@ export class Textures {
     const from = gl.createTexture();
     gpu.edit(from);
     if (format === "rgba8") {
-      gl.texStorage2D(gl.TEXTURE_2D, 1, srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8, width, height);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, storedAs(gl, "rgba8", srgb), width, height);
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, data);
     } else this.blocks(texture, 1);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
@@ -208,10 +205,10 @@ export class Textures {
     };
     if (!this.formats.includes(format)) refuse(`is in ${format}, which this GPU cannot read`);
     if (srgb && format !== "rgba8" && BLOCK_FORMATS[format].srgb === null) refuse(`is ${format}, which holds no sRGB colour`);
-    if (!areSides(width, height)) refuse(`is ${width} by ${height} texels, which is no size`);
-    if (Math.max(width, height) > this.most) refuse(`is ${width} by ${height}, and ${this.most} a side is the most this GPU holds`);
+    if (!areSides(width, height)) refuse(`is ${width} by ${height} texels, which is not a size`);
+    if (Math.max(width, height) > this.gpu.side) refuse(`is ${width} by ${height}, and ${this.gpu.side} a side is the most this GPU supports`);
     if (format !== "rgba8" && (width % 4 !== 0 || height % 4 !== 0)) refuse(`is ${width} by ${height} in ${format}, and WebGL needs whole blocks of 4 by 4: pass it as rgba8`);
-    if (!Number.isInteger(levels) || levels < 1 || levels > levelsOf(width, height)) refuse(`says it has ${levels} levels, and ${levelsOf(width, height)} is the most at its size`);
+    if (!Number.isInteger(levels) || levels < 1 || levels > levelsOf(width, height)) refuse(`has ${levels} levels, and ${levelsOf(width, height)} is the most at its size`);
     const [across, down] = drawnOf(texture);
     if (!areSides(across, down) || across > width || down > height) refuse(`is ${width} by ${height} and cannot be drawn at ${across} by ${down}`);
     let bytes = 0;

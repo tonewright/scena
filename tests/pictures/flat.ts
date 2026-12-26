@@ -1,6 +1,6 @@
 import type { Picture } from "../../src/index.ts";
 import { FlatViewer, levelFor, type Look, type Sheet } from "../../src/flat/index.ts";
-import { read } from "../../src/gpu/target.ts";
+import { read, upright } from "../../src/gpu/target.ts";
 import { texels } from "../shapes.ts";
 
 const SIDE = 64;
@@ -40,10 +40,8 @@ async function shown(canvas: HTMLCanvasElement, width: number, height: number, l
   if (!viewer.draw()) throw new Error("nothing was drawn");
   const rows = await read(canvas.getContext("webgl2")!, 0, 0, width, height);
   if (!rows) throw new Error("the context was lost");
-  const data = new Uint8ClampedArray(rows.length);
-  for (let row = 0; row < height; row++) data.set(rows.subarray(row * width * 4, (row + 1) * width * 4), (height - 1 - row) * width * 4);
   viewer.dispose();
-  return { width, height, data };
+  return { width, height, data: upright(rows, width, height) };
 }
 
 /** Draws the sheet for the picture of this name on `canvas`. */

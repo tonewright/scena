@@ -1,6 +1,6 @@
 import { ScenaError } from "../contract/error.ts";
 import type { Gpu } from "../gpu/gpu.ts";
-import { BLOCK_FORMATS, formatsOf, sideOf } from "../gpu/formats.ts";
+import { formatsOf, sideOf, storedAs } from "../gpu/formats.ts";
 import { bytesOf, chainOf, isBlocks, isColour, type Lack, type Sheet } from "./sheet.ts";
 
 /** Memory that sheets shown earlier may keep, so switching back is fast. The current sheet is always kept. */
@@ -16,16 +16,14 @@ export type Held = { readonly sheet: Sheet; readonly stored: Sheet; readonly dec
 export class Store {
   private readonly held = new Map<string, Held>();
   private readonly formats: readonly string[];
-  private readonly most: number;
 
   constructor(private readonly gpu: Gpu) {
     this.formats = formatsOf(gpu.gl);
-    this.most = gpu.gl.getParameter(gpu.gl.MAX_TEXTURE_SIZE) as number;
   }
 
   /** Whether this GPU supports textures as large as `sheet`. */
   fits(sheet: Sheet): boolean {
-    return Math.max(sheet.width, sheet.height) <= this.most;
+    return Math.max(sheet.width, sheet.height) <= this.gpu.side;
   }
 
   /**
@@ -140,9 +138,8 @@ export class Store {
 
   private stored({ format, srgb }: Sheet): number {
     const { gl } = this.gpu;
-    if (isBlocks(format)) return (srgb ? BLOCK_FORMATS[format].srgb : null) ?? BLOCK_FORMATS[format].linear;
     if (format === "r8") return gl.R8;
-    return srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8;
+    return storedAs(gl, format === "bgra8" ? "rgba8" : format, srgb);
   }
 }
 

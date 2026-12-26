@@ -109,7 +109,7 @@ export class Surfaces {
   constructor(private readonly gpu: Gpu) {}
 
   /** Whether a shading that the last frame used a substitute for has now compiled. */
-  hasHeir(): boolean {
+  hasReplacement(): boolean {
     return [...this.stoodIn].some((name) => this.has(name) && hasCompiled(this.look(name)));
   }
 

@@ -3,7 +3,9 @@ import type { Draw, Frame } from "../contract/frame.ts";
 import type { Key, KeyRun, Mesh } from "../contract/mesh.ts";
 import type { Shading } from "../contract/shading.ts";
 import type { Format, Rect, Texture } from "../contract/texture.ts";
+import { Context, disposed } from "../gpu/context.ts";
 import { Geometry } from "../gpu/geometry.ts";
+import { upright } from "../gpu/target.ts";
 import { around, type Box } from "../math/box.ts";
 import { apply, invert, multiply, type Mat4 } from "../math/matrix.ts";
 import { unit, type Vec3 } from "../math/vector.ts";
@@ -16,7 +18,7 @@ export type Options = {
   readonly shadings?: readonly Shading[];
   /**
    * Pixels drawn per CSS pixel along each side, 2 by default. The screen's pixel ratio is not used. 2 smooths shadow
-   * edges; 1 costs a third less.
+   * edges; 1 is faster.
    */
   readonly scale?: number;
   /** The most pixels drawn, 4.2 million by default. On a larger canvas `scale` is reduced. */
@@ -52,17 +54,15 @@ type Waiting = { readonly names: readonly string[]; readonly all: boolean; reado
  * everything to draw.
  */
 export class Viewer {
-  private readonly gl: WebGL2RenderingContext;
+  private readonly context: Context;
   private renderer: Renderer | null;
   private readonly shadings = new Map<string, Shading>();
   private readonly loop = new Loop((now) => this.next(now));
   private readonly watching: ResizeObserver;
-  private readonly ended = new AbortController();
   private readonly scale: number;
   private readonly most: number;
   private source: ((view: View) => Frame | null) | null = null;
   private readonly after = new Set<() => void>();
-  private readonly again = new Set<() => void>();
   private waiting: Waiting[] = [];
   private polling: ReturnType<typeof setTimeout> | null = null;
   /** The last frame asked for could not be drawn yet. */
@@ -71,7 +71,6 @@ export class Viewer {
   private seen: Frame | null = null;
   private given: Frame | null = null;
   private readonly told = new Set<ScenaError>();
-  private gone = false;
   private size = { width: 0, height: 0 };
 
   /**
@@ -79,29 +78,20 @@ export class Viewer {
    * canvas's size.
    */
   constructor(readonly canvas: HTMLCanvasElement, { shadings = [], scale = 2, most = 4_200_000 }: Options = {}) {
-    const gl = canvas.getContext("webgl2", { alpha: true, antialias: false, depth: false, premultipliedAlpha: true });
-    if (!gl) throw new ScenaError("This browser has no WebGL2, which Scena draws with.");
-    // A canvas returns its existing context even if that context is lost, and calls on it then fail silently.
-    if (gl.isContextLost()) throw new ScenaError("This canvas has lost its WebGL context. Use another canvas.");
-    this.gl = gl;
+    this.context = new Context(canvas);
     this.scale = scale;
     this.most = most;
     for (const one of shadings) this.shadings.set(one.name, one);
-    this.renderer = new Renderer(gl, this.shadings.values());
+    this.renderer = new Renderer(this.context.gl, this.shadings.values());
     this.poll();
-
-    const { signal } = this.ended;
-    canvas.addEventListener("webglcontextlost", (event) => {
-      event.preventDefault();
+    this.context.watch(() => {
       this.renderer = null;
-    }, { signal });
-    canvas.addEventListener("webglcontextrestored", () => {
-      this.renderer = new Renderer(gl, this.shadings.values());
+    }, () => {
+      this.renderer = new Renderer(this.context.gl, this.shadings.values());
       this.seen = null;
       this.poll();
-      for (const then of this.again) then();
       this.changed();
-    }, { signal });
+    });
     this.measure();
     this.watching = new ResizeObserver(() => {
       // Drawn at once, because a resized canvas is blank until it is.
@@ -110,13 +100,18 @@ export class Viewer {
     this.watching.observe(canvas);
   }
 
-  /** Add a mesh, replacing any of that name and its shape keys. */
+  /**
+   * Add a mesh, replacing any of that name and its shape keys. Throws a `ScenaError` if an array has the wrong length.
+   */
   mesh(name: string, mesh: Mesh): void {
     this.renderer?.hold(name, new Geometry(this.renderer.gpu, name, mesh));
     this.changed();
   }
 
-  /** Set a mesh's shape keys, replacing the ones it had. The arrays are copied. */
+  /**
+   * Set a mesh's shape keys, replacing the ones it had. The arrays are copied. Throws a `ScenaError` if one has the
+   * wrong length.
+   */
   keys(mesh: string, keys: readonly Key[]): void {
     this.geometry(mesh)?.keys(keys);
     this.changed();
@@ -128,7 +123,10 @@ export class Viewer {
     this.changed();
   }
 
-  /** Add a texture, replacing any of that name. */
+  /**
+   * Add a texture, replacing any of that name. Throws a `ScenaError` for a format this GPU lacks, an invalid size or
+   * too little data.
+   */
   texture(name: string, texture: Texture): void {
     this.renderer?.textures.put(name, texture);
     this.changed();
@@ -187,8 +185,7 @@ export class Viewer {
    * Returns a function that stops it.
    */
   restored(then: () => void): () => void {
-    this.again.add(then);
-    return () => void this.again.delete(then);
+    return this.context.restored(then);
   }
 
   /**
@@ -200,8 +197,8 @@ export class Viewer {
   }
 
   /**
-   * Names in `frame` the viewer does not have. A missing mesh is not drawn, a missing texture is treated as unset, and
-   * a missing shading makes drawing throw.
+   * Names the frame's draws use that the viewer does not have. Overlays and `Draw.shown` are not checked. A missing
+   * mesh is not drawn, a missing texture is treated as unset, and a missing shading makes drawing throw.
    */
   missing({ draws }: Frame): Missing {
     const { renderer } = this;
@@ -283,8 +280,7 @@ export class Viewer {
     const { width, height } = this.buffer();
     const pixels = await this.renderer?.pixels(this.buffer());
     if (!pixels) return null;
-    const data = new Uint8ClampedArray(pixels.length);
-    for (let row = 0; row < height; row++) data.set(pixels.subarray(row * width * 4, (row + 1) * width * 4), (height - 1 - row) * width * 4);
+    const data = upright(pixels, width, height);
     // The canvas stores premultiplied colour, and an image file does not. In a glow the colour is brighter than its
     // alpha, which a file cannot store, so its alpha is raised to its brightness.
     for (let at = 0; at < data.length; at += 4) {
@@ -300,22 +296,21 @@ export class Viewer {
    * reused.
    */
   dispose(): void {
-    this.gone = true;
     this.loop.stop();
     this.watching.disconnect();
-    this.ended.abort();
+    this.context.dispose();
     if (this.polling !== null) clearTimeout(this.polling);
-    for (const { failed } of this.waiting) failed(new ScenaError("The viewer has been disposed."));
+    for (const { failed } of this.waiting) failed(disposed());
     this.waiting = [];
     this.renderer?.dispose();
     this.renderer = null;
     this.source = null;
-    if (!this.canvas.isConnected) this.gl.getExtension("WEBGL_lose_context")?.loseContext();
+    if (!this.canvas.isConnected) this.context.gl.getExtension("WEBGL_lose_context")?.loseContext();
   }
 
   private drawNow(frame: Frame): boolean {
     const { renderer } = this;
-    if (!renderer || this.gl.isContextLost() || this.size.width === 0 || this.size.height === 0) return false;
+    if (!renderer || this.context.gl.isContextLost() || this.size.width === 0 || this.size.height === 0) return false;
     if (!renderer.draw(frame, this.buffer())) return false;
     this.seen = frame;
     for (const then of this.after) then();
@@ -346,7 +341,7 @@ export class Viewer {
     const held = this.renderer?.meshes.get(mesh);
     if (!held || !this.seen || this.size.width === 0) return null;
     const { view, projection } = this.seen.camera;
-    return multiply(multiply(projection, view), place ? multiply(held.stands, place) : held.stands);
+    return multiply(multiply(projection, view), held.standsAt(place));
   }
 
   private buffer(): Buffer {
@@ -374,7 +369,7 @@ export class Viewer {
 
   private once(names: readonly string[], all: boolean): Promise<void> {
     return new Promise((done, failed) => {
-      if (this.gone) return failed(new ScenaError("The viewer has been disposed."));
+      if (this.context.isDisposed) return failed(disposed());
       this.waiting.push({ names, all, done, failed });
       this.answer();
     });
@@ -393,7 +388,7 @@ export class Viewer {
         if (!this.told.has(why)) console.error(why.message);
         this.told.add(why);
       }
-      if (this.owed || this.renderer.surfaces.hasHeir()) this.changed();
+      if (this.owed || this.renderer.surfaces.hasReplacement()) this.changed();
       if (compiling) this.poll();
     }, 4);
   }

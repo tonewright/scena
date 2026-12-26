@@ -1,5 +1,5 @@
-import { ScenaError } from "../contract/error.ts";
-import { sideOf } from "../gpu/formats.ts";
+import { Context, disposed } from "../gpu/context.ts";
+import { sideOf, storedAs } from "../gpu/formats.ts";
 import { covering, Gpu } from "../gpu/gpu.ts";
 import { areAllReady, type Program } from "../gpu/program.ts";
 import { picture, read, targetOf } from "../gpu/target.ts";
@@ -23,14 +23,12 @@ type On = {
 type Over = { readonly texture: WebGLTexture; readonly level: number; readonly width: number; readonly height: number };
 
 /**
- * Shows one texture flat on a canvas: any channel, level and size, in its stored format. It draws with the levels it
- * has so far, so you can load only those a view needs.
+ * Shows one texture flat on a canvas. Call `sheet` to choose the texture, `view` to choose the part shown, and `lacks`
+ * to learn which levels to pass to `levels`. Until they arrive it draws with the levels it has.
  */
 export class FlatViewer {
-  private readonly gl: WebGL2RenderingContext;
+  private readonly context: Context;
   private on: On | null;
-  private readonly ended = new AbortController();
-  private readonly again = new Set<() => void>();
   private shown: Held | null = null;
   private look: Look | null = null;
   private over: Over | null = null;
@@ -38,22 +36,14 @@ export class FlatViewer {
 
   /** Throws a `ScenaError` without WebGL2. You set the canvas's `width` and `height`. */
   constructor(readonly canvas: HTMLCanvasElement) {
-    const gl = canvas.getContext("webgl2", { alpha: true, antialias: false, depth: false, premultipliedAlpha: true });
-    if (!gl) throw new ScenaError("This browser has no WebGL2, which Scena draws with.");
-    // A canvas returns its existing context even if that context is lost, and calls on it then fail silently.
-    if (gl.isContextLost()) throw new ScenaError("This canvas has lost its WebGL context. Use another canvas.");
-    this.gl = gl;
-    this.on = made(gl);
-    const { signal } = this.ended;
-    canvas.addEventListener("webglcontextlost", (event) => {
-      event.preventDefault();
+    this.context = new Context(canvas);
+    this.on = made(this.context.gl);
+    this.context.watch(() => {
       this.on = this.shown = this.over = null;
-    }, { signal });
-    canvas.addEventListener("webglcontextrestored", () => {
-      this.on = made(gl);
-      for (const then of this.again) then();
+    }, () => {
+      this.on = made(this.context.gl);
       this.changed();
-    }, { signal });
+    });
   }
 
   /**
@@ -61,13 +51,12 @@ export class FlatViewer {
    * that stops it.
    */
   restored(then: () => void): () => void {
-    this.again.add(then);
-    return () => void this.again.delete(then);
+    return this.context.restored(then);
   }
 
   /** Resolves once it can draw. Rejects if it never can. */
   async ready(): Promise<void> {
-    while (!this.ended.signal.aborted) {
+    while (!this.context.isDisposed) {
       if (this.on) {
         const { gpu, show, probe, marked } = this.on;
         gpu.settle();
@@ -75,7 +64,7 @@ export class FlatViewer {
       }
       await new Promise((then) => setTimeout(then, 4));
     }
-    throw new ScenaError("The viewer has been disposed.");
+    throw disposed();
   }
 
   /** Whether this GPU supports textures as large as `sheet`. */
@@ -119,7 +108,8 @@ export class FlatViewer {
   paint(painted: Painted | null): boolean {
     this.changed();
     if (!this.on) return false;
-    const { on: { gpu }, gl } = this;
+    const { gpu } = this.on;
+    const { gl } = gpu;
     if (!painted || !this.shown) {
       if (this.over) gpu.forget(this.over.texture);
       this.over = null;
@@ -134,7 +124,7 @@ export class FlatViewer {
     if (painted.region && !same) return false;
     if (!same) {
       if (this.over) gpu.forget(this.over.texture);
-      const texture = picture(gpu, isColour(sheet) ? gl.SRGB8_ALPHA8 : gl.RGBA8, width, height, gl.LINEAR);
+      const texture = picture(gpu, storedAs(gl, "rgba8", isColour(sheet)), width, height, gl.LINEAR);
       this.over = { texture, level, width, height };
     }
     if (region.width === 0 || region.height === 0) return true;
@@ -165,7 +155,8 @@ export class FlatViewer {
     cancelAnimationFrame(this.asked);
     this.asked = 0;
     if (!this.on) return false;
-    const { on: { gpu, show, marked }, gl, look, shown } = this;
+    const { on: { gpu, show, marked }, look, shown } = this;
+    const { gl } = gpu;
     gpu.settle();
     if (!areAllReady([show, ...(look?.marks ? marked.programs : [])])) {
       this.changed();
@@ -219,7 +210,7 @@ export class FlatViewer {
   /** Free all GPU resources. */
   dispose(): void {
     cancelAnimationFrame(this.asked);
-    this.ended.abort();
+    this.context.dispose();
     if (!this.on) return;
     const { gpu, store, marked, show, probe, one } = this.on;
     if (this.over) gpu.forget(this.over.texture);

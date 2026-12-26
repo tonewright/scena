@@ -1,20 +1,6 @@
 import { orbit, plain, shading, Viewer, type Frame } from "../../src/index.ts";
 import { sphere } from "../shapes.ts";
-import { both, flat, framed, middle, opened } from "./trials.ts";
-
-const pause = (ms: number) => new Promise((then) => setTimeout(then, ms));
-
-const TOO_WIDE = shading({ name: "plain", values: { all: "vec4[4200]" }, shade: "vec3 shade(Surface s, Light l) { return material.all[0].rgb; }" });
-
-/** The message a call threw. */
-function why(then: () => unknown): string {
-  try {
-    then();
-    return "it was taken";
-  } catch (error) {
-    return (error as Error).message;
-  }
-}
+import { both, flat, framed, middle, opened, pause, SIZE, tooWide, WHOLE, why } from "./staged.ts";
 
 /** How many bytes of a frame differ from the same frame in a new viewer. */
 async function apart(viewer: Viewer, frame: Frame): Promise<number> {
@@ -35,9 +21,9 @@ export async function grown() {
   viewer.shading(red);
   await viewer.ready();
   viewer.draw(framed(both(red.material()), { finish: { tone: false } }));
-  const heir = shading({ name: "look", values: { glow: "vec3" }, shade: "vec3 shade(Surface s, Light l) { return material.glow; }" });
-  viewer.shading(heir);
-  viewer.draw(framed(both(heir.material({ values: { glow: [0, 0, 1] } })), { finish: { tone: false } }));
+  const next = shading({ name: "look", values: { glow: "vec3" }, shade: "vec3 shade(Surface s, Light l) { return material.glow; }" });
+  viewer.shading(next);
+  viewer.draw(framed(both(next.material({ values: { glow: [0, 0, 1] } })), { finish: { tone: false } }));
   const meanwhile = await middle(viewer);
   await viewer.ready();
   return { meanwhile, then: await middle(viewer) };
@@ -46,10 +32,11 @@ export async function grown() {
 export async function unharmed() {
   const viewer = opened();
   await viewer.ready();
-  const frame = framed(both(), { outline: { colour: [0, 0, 0], width: 1 } });
+  const outline = { colour: [0, 0, 0], width: 1 } as const;
+  const frame = framed(both(), { outline });
   viewer.draw(frame);
-  const thrown = why(() => viewer.draw(framed([{ mesh: "left", material: { shading: "plain", values: { shine: 1 } } }])));
-  const turned = framed(both(), { outline: { colour: [0, 0, 0], width: 1 }, camera: orbit.camera(orbit.turn(orbit.frame(viewer.box("left", "right")!, { width: 200, height: 160 }), 0.2, 0), 1.25, viewer.box("left", "right")!) });
+  const threw = why(() => viewer.draw(framed([{ mesh: "left", material: { shading: "plain", values: { shine: 1 } } }])));
+  const turned = framed(both(), { outline, camera: orbit.camera(orbit.turn(orbit.frame(WHOLE, SIZE), 0.2, 0), SIZE.width / SIZE.height, WHOLE) });
   const afterThrow = await apart(viewer, turned);
 
   viewer.keys("left", [{ name: "up", vertices: Uint32Array.from({ length: 200 }, (_, at) => at), deltas: new Float32Array(600).fill(0.3) }]);
@@ -57,9 +44,9 @@ export async function unharmed() {
   viewer.keys("left", []);
   const afterKeys = await apart(viewer, turned);
 
-  const wide = why(() => viewer.shading(TOO_WIDE));
+  const refused = why(() => viewer.shading(tooWide("plain")));
   await viewer.ready();
-  return { thrown, afterThrow, afterKeys, wide, afterWide: await apart(viewer, frame) };
+  return { threw: threw !== null, afterThrow, afterKeys, refused: refused !== null, afterRefusal: await apart(viewer, frame) };
 }
 
 export async function sized() {

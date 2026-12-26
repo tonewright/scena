@@ -141,7 +141,7 @@ export function shading<const T extends string = never, const V extends Kinds = 
 export function layer<const N extends string, const T extends string = never, const V extends Kinds = Record<never, Kind>, const S extends Kinds = Record<never, Kind>>(recipe: LayerRecipe<T, V, S> & { readonly name: N }): Layer<N, T, V, S> {
   const { name, shade = null } = recipe;
   const { base, refuse } = checked("layer", recipe);
-  if (!LAYER.test(name)) refuse("is no name for a layer: one is lowercase letters and digits, and neither gl, webgl, has nor scena");
+  if (!LAYER.test(name)) refuse("is not a valid layer name: use lowercase letters and digits, and not gl, webgl, has or scena");
   if (shade === null && base.surface === null) refuse("has neither a surface nor a shade");
   if (shade !== null && !/\bvec3\s+shade\s*\(/.test(shade)) refuse("has no `vec3 shade(Surface s, Light l, vec3 under)`");
   return { ...base, name, shade, lit };
@@ -157,20 +157,20 @@ export function layered(look: Shading, ...over: readonly Layer[]): Shading {
   const layers = [...look.layers, ...over];
   const names = [look.look, ...layers.map((one) => one.name)];
   const refuse = refusing("shading", names.join("+"));
-  if (new Set(names).size < names.length) refuse("wears one name twice");
+  if (new Set(names).size < names.length) refuse("uses one name twice");
   const textures = [...look.textures, ...over.flatMap((one) => one.textures.map((texture) => within(one, texture)))];
-  if (textures.length > MOST_TEXTURES) refuse(`reads ${textures.length} textures, and ${MOST_TEXTURES} is the most`);
+  if (textures.length > MOST_TEXTURES) refuse(tooMany(textures));
   for (const part of ["textures", "values", "scene"] as const) {
     const own = new Set(part === "textures" ? look.textures : Object.keys(look[part]));
     for (const one of over) {
       const twice = (part === "textures" ? one.textures : Object.keys(one[part])).find((each) => own.has(within(one, each)));
-      if (twice !== undefined) refuse(`names something ${within(one, twice)}, as its layer ${one.name}'s ${twice} is called in it`);
+      if (twice !== undefined) refuse(`already names something ${within(one, twice)}, which is what ${twice} of its layer ${one.name} becomes`);
     }
   }
   const facts: Record<string, Single> = { ...look.facts };
   for (const one of over) {
     for (const [fact, kind] of Object.entries(one.facts)) {
-      if ((facts[fact] ?? kind) !== kind) refuse(`says ${fact} is a ${facts[fact]}, and its layer ${one.name} a ${kind}`);
+      if ((facts[fact] ?? kind) !== kind) refuse(`declares the fact ${fact} as ${facts[fact]}, and its layer ${one.name} as ${kind}`);
       facts[fact] = kind;
     }
   }
@@ -189,7 +189,7 @@ function worn<T extends string, V extends Kinds, S extends Kinds, L extends Laye
     material: ({ textures, values, ...own } = {}, over = {}) => {
       const each = Object.entries(over as Readonly<Record<string, Dressed | undefined>>);
       const stranger = each.find(([one]) => !layers.some((layer) => layer.name === one));
-      if (stranger) refusing("shading", name)(`wears no layer ${stranger[0]}`);
+      if (stranger) refusing("shading", name)(`has no layer ${stranger[0]}`);
       const flat = <K>(mine: Readonly<Record<string, K>> | undefined, part: "textures" | "values") =>
         Object.fromEntries([...Object.entries(mine ?? {}), ...each.flatMap(([one, dressed]) => Object.entries(dressed?.[part] ?? {}).map(([key, value]) => [within({ name: one }, key), value as K] as const))]);
       return { ...own, shading: name, ...((textures || each.length > 0) && { textures: flat(textures, "textures") }), ...((values || each.length > 0) && { values: flat(values as Values, "values") }) };
@@ -202,6 +202,10 @@ function lit(values: Readonly<Record<string, unknown>>): Values {
   return values as Values;
 }
 
+function tooMany(textures: readonly string[]): string {
+  return `reads ${textures.length} textures, and ${MOST_TEXTURES} is the most`;
+}
+
 function refusing(what: string, name: string): (why: string) => never {
   return (why) => {
     throw new ScenaError(`The ${what} ${name} ${why}.`);
@@ -210,14 +214,14 @@ function refusing(what: string, name: string): (why: string) => never {
 
 function checked<T extends string, V extends Kinds, S extends Kinds>(what: string, { name, textures = [], values = {} as V, scene = {} as S, facts = {}, surface }: Written<T, V, S>): { base: Base<T, V, S>; refuse: (why: string) => never } {
   const refuse: (why: string) => never = refusing(what, name);
-  if (textures.length > MOST_TEXTURES) refuse(`reads ${textures.length} textures, and ${MOST_TEXTURES} is the most`);
+  if (textures.length > MOST_TEXTURES) refuse(tooMany(textures));
   if (new Set(textures).size < textures.length) refuse("names a texture twice");
-  for (const one of textures) if (TAKEN.has(one)) refuse(`names a texture ${one}, which is a word of Scena's`);
+  for (const one of textures) if (TAKEN.has(one)) refuse(`names a texture ${one}, which is a reserved name`);
   for (const one of [...textures, ...Object.keys(values), ...Object.keys(scene), ...Object.keys(facts)]) {
-    if (!NAME.test(one) || one.startsWith("scena_") || one.startsWith("has_")) refuse(`names something ${one}: a name is lowercase letters, digits and _, and begins with neither scena_ nor has_`);
+    if (!NAME.test(one) || one.startsWith("scena_") || one.startsWith("has_")) refuse(`names something ${one}: a name is lowercase letters, digits and _, starts with a letter, and not with scena_ or has_`);
   }
-  for (const [one, kind] of [...Object.entries(values), ...Object.entries(scene), ...Object.entries(facts)]) if (!KIND.test(kind)) refuse(`says ${one} is a ${kind}, which is no kind of value`);
-  for (const [one, kind] of Object.entries(facts)) if (kind.includes("[")) refuse(`says the fact ${one} is a row, ${kind}`);
+  for (const [one, kind] of [...Object.entries(values), ...Object.entries(scene), ...Object.entries(facts)]) if (!KIND.test(kind)) refuse(`declares ${one} as ${kind}, which is not a type a value can have`);
+  for (const [one, kind] of Object.entries(facts)) if (kind.includes("[")) refuse(`declares the fact ${one} as ${kind}, and a fact cannot be an array`);
   if (surface !== undefined && !/\bvoid\s+surface\s*\(/.test(surface)) refuse("has a surface with no `void surface(inout Surface s, Light l)`");
   return { base: { name, textures, values, scene, facts, surface: surface ?? null }, refuse };
 }

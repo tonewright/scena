@@ -1,5 +1,6 @@
 import { covering, type Gpu } from "../gpu/gpu.ts";
 import type { Program } from "../gpu/program.ts";
+import { picture } from "../gpu/target.ts";
 import { HEAD } from "../glsl/chunks.ts";
 import { UNITS } from "../glsl/units.ts";
 import type { MarksData, MarksShown } from "./sheet.ts";
@@ -77,13 +78,10 @@ export class Marks {
     const { gl } = this.gpu;
     this.mesh = this.lines(data.edges, data.edges.length / 2, () => MESH);
     this.seams = this.lines(data.seams, 4, hueOf);
-    this.shared = gl.createTexture();
+    this.shared = picture(this.gpu, gl.R8UI, data.width, data.height, gl.NEAREST);
     this.gpu.edit(this.shared);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8UI, data.width, data.height);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, data.width, data.height, gl.RED_INTEGER, gl.UNSIGNED_BYTE, data.shared);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
   }
 
   draw(shown: MarksShown, at: Placing): void {

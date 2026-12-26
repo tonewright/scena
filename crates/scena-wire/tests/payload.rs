@@ -45,7 +45,7 @@ fn a_payload_is_the_bytes_the_page_reads() {
 }
 
 #[test]
-fn an_array_of_another_length_is_refused_by_its_name() {
+fn an_array_of_the_wrong_length_is_refused_by_name() {
     let mesh = Mesh { normals: Some(&[[0, 127, 0, 0]; 3]), ..plain() };
     assert_eq!(Payload::new().mesh("a", &mesh), Err(Error::Uneven { name: "a".into(), what: "normals", found: 3, wanted: 4 }));
     assert_eq!(Payload::new().texture("t", &Texture::new(Format::Bc7, 5, 4, true, &[&[0; 16]])), Err(Error::Uneven { name: "t".into(), what: "bytes", found: 16, wanted: 32 }));
@@ -61,7 +61,7 @@ fn a_vertex_past_the_mesh_is_refused_in_a_triangle_and_in_a_key() {
 }
 
 #[test]
-fn a_name_is_held_once_and_a_key_may_come_without_its_mesh() {
+fn a_name_is_used_once_and_a_key_may_come_without_its_mesh() {
     let mut payload = Payload::new();
     payload.mesh("a", &plain()).unwrap();
     assert_eq!(payload.mesh("a", &plain()), Err(Error::Twice("a".into())));
@@ -70,7 +70,7 @@ fn a_name_is_held_once_and_a_key_may_come_without_its_mesh() {
 }
 
 #[test]
-fn a_texture_that_cannot_be_is_refused_before_its_bytes_are_counted() {
+fn an_impossible_texture_is_refused_before_its_bytes_are_counted() {
     let dot = Texture::new(Format::Rgba8, 4, 4, true, &[]);
     for bad in [Texture { width: 0, ..dot }, Texture { levels: 0, ..dot }, Texture { levels: 4, ..dot }, Texture { drawn: Some((0, 0)), ..dot }, Texture { drawn: Some((8, 4)), ..dot }] {
         assert_eq!(Payload::new().texture("t", &bad), Err(Error::Size("t".into())), "{bad:?}");

@@ -5,7 +5,7 @@ type Blocks = { readonly extension: string; readonly linear: number; readonly sr
 const S3TC = "WEBGL_compressed_texture_s3tc";
 const RGTC = "EXT_texture_compression_rgtc";
 
-/** Each block format's numbers in WebGL, and the bytes of one block of 4 by 4. */
+/** Each block format's WebGL constants, and the bytes in one 4 by 4 block. */
 export const BLOCK_FORMATS: Readonly<Record<Exclude<Format, "rgba8">, Blocks>> = {
   bc1: { extension: S3TC, linear: 0x83f1, srgb: 0x8c4d, bytes: 8 },
   bc2: { extension: S3TC, linear: 0x83f2, srgb: 0x8c4e, bytes: 16 },
@@ -15,19 +15,19 @@ export const BLOCK_FORMATS: Readonly<Record<Exclude<Format, "rgba8">, Blocks>> =
   bc7: { extension: "EXT_texture_compression_bptc", linear: 0x8e8c, srgb: 0x8e8d, bytes: 16 },
 };
 
-/** The formats this GPU takes as they are. */
+/** The formats this GPU can read without conversion. */
 export function formatsOf(gl: WebGL2RenderingContext): readonly Format[] {
   const srgb = gl.getExtension("WEBGL_compressed_texture_s3tc_srgb") !== null;
   const taken = (Object.entries(BLOCK_FORMATS) as [Format, Blocks][]).filter(([, { extension }]) => gl.getExtension(extension) !== null && (extension !== S3TC || srgb));
   return ["rgba8", ...taken.map(([format]) => format)];
 }
 
-/** The sides of a level of a texture. */
+/** The width and height of a texture's level. */
 export function sideOf(width: number, height: number, level: number): readonly [number, number] {
   return [Math.max(1, Math.floor(width / 2 ** level)), Math.max(1, Math.floor(height / 2 ** level))];
 }
 
-/** How many bytes a level of these sides takes. */
+/** How many bytes a level of this size takes. */
 export function bytesOf(format: Format, width: number, height: number): number {
   return format === "rgba8" ? width * height * 4 : Math.ceil(width / 4) * Math.ceil(height / 4) * BLOCK_FORMATS[format].bytes;
 }

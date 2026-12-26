@@ -7,13 +7,13 @@ precision highp sampler2D;
 precision highp sampler2DShadow;
 `;
 
-/** Where each attribute of a mesh is read, in every program that draws one. */
+/** The location of each mesh attribute, the same in every program that draws a mesh. */
 export const ATTRIBUTES = { position: 0, normal: 1, uv: 2, tangent: 3, colour: 4, joints: 5, joints2: 6, weights: 7, weights2: 8, uv2: 9, heat: 10 } as const;
 
-/** Bones a row of the pose's texture, three texels each, inside the 2,048 a side WebGL2 promises. */
+/** Bones per row of the pose texture. Three texels each fit in the 2,048 that WebGL2 guarantees. */
 export const BONES_A_ROW = 512;
 
-/** What every pass reads of a frame, in one block sent once. `VIEW_WORDS` is its size. */
+/** The uniform block with the frame values every pass reads, sent once per frame. `VIEW_WORDS` is its size. */
 export const VIEW = `
 layout(std140) uniform scena_View {
   mat4 scena_view;
@@ -29,17 +29,17 @@ layout(std140) uniform scena_View {
   vec4 scena_ground;
   vec4 scena_size;
 };
-// What a light's colour leaves room for beside it.
+// Flags stored in the unused fourth component of each light's colour.
 #define scena_shadowed (scena_key.w > 0.5)
 #define scena_occluded (scena_key_colour.w > 0.5)
 #define scena_show int(scena_sky.w)
 #define scena_show_channel int(scena_ground.w)`;
 export const VIEW_WORDS = 48 + 9 * 4;
 
-/** The bits of `scena_worn`: what a draw's material turned out to have. A shading's own textures follow. */
+/** The bits of `scena_worn`: what a draw's material has. A shading's own textures use the bits from `own` on. */
 export const WORN = { base: 1, cut: 2, cutout: 4, blend: 8, shown: 16, shownSrgb: 32, own: 6 } as const;
 
-/** How much of a pixel is there, by the base colour's alpha and the cut: one rule for every pass. */
+/** A pixel's coverage, from the base colour's alpha and the cut. Every pass uses this rule. */
 export const COVERAGE = `
 uniform sampler2D scena_base;
 uniform sampler2D scena_cut;
@@ -59,16 +59,16 @@ float scena_covered(vec2 uv) {
   return (holed ? scena_sharp(texture(scena_base, uv).a, scena_cutoff) : 1.0) * scena_kept(uv);
 }
 
-// Four samples tell five shares apart: nudged by another quarter of a step in each of four pixels, seventeen. The
-// outline is nudged as its surface is, or it shows through it.
+// Four samples give five coverage steps. Offsetting each of 2 by 2 pixels by a quarter of a step gives seventeen. The
+// outline uses the same offsets as its surface, or it would show through it.
 float scena_share(float covered) {
   ivec2 at = ivec2(gl_FragCoord.xy) & 1;
   return covered > 0.0 && covered < 1.0 ? covered + (float((at.x ^ at.y) * 2 + at.y) - 1.5) / 16.0 : covered;
 }`;
 
 /**
- * The vertex shader of every pass that draws a mesh: reshaped positions, posed, in the eye's space. `place` sets
- * `gl_Position`, and `declared` is what it needs.
+ * The vertex shader of every pass that draws a mesh: shape keys, then the pose, then camera space. `place` sets
+ * `gl_Position`; `declared` is what `place` needs.
  */
 export function vertexOf(place = "gl_Position = scena_projection * vec4(scena_eye, 1.0);", declared = ""): string {
   const { position, normal, uv, tangent, colour, joints, joints2, weights, weights2, uv2 } = ATTRIBUTES;
@@ -119,7 +119,7 @@ void main() {
     }
     if (total > 0.0) {
       sum *= 1.0 / total;
-      // The rows are its columns here, so a vector goes on the left.
+      // The matrix's rows are stored as columns, so the vector goes on the left.
       position = vec4(position, 1.0) * sum;
       normal = normal * mat3(sum);
       tangent = tangent * mat3(sum);
@@ -136,7 +136,7 @@ void main() {
 }`;
 }
 
-/** A triangle over the whole target, from the vertex's number alone. */
+/** A triangle that covers the whole target, from the vertex number alone. */
 export const TRIANGLE = `${HEAD}
 out vec2 uv;
 
@@ -145,14 +145,14 @@ void main() {
   gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0);
 }`;
 
-/** The way a pixel faces, unit length and turned to the eye; a mesh with no normals is flat by its own triangle. */
+/** A pixel's normal: unit length, facing the camera. A mesh without normals uses its triangle's. */
 export const NORMAL = `
 vec3 scena_normal() {
   if (dot(scena_facing, scena_facing) < 1e-12) return normalize(cross(dFdx(scena_eye), dFdy(scena_eye)));
   return normalize(gl_FrontFacing ? scena_facing : -scena_facing);
 }`;
 
-/** The curves between sRGB and linear light, and the one that eases bright light into a screen's range. */
+/** The sRGB curves, and the tone curve. */
 export const COLOUR = `${TRANSFER}
 
 const float SCENA_WHITE = 2.2;

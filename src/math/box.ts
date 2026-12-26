@@ -1,10 +1,10 @@
 import { apply, type Mat4 } from "./matrix.ts";
 import type { Vec3 } from "./vector.ts";
 
-/** A box along the axes, by its least and greatest corners. */
+/** An axis-aligned box, by its minimum and maximum corners. */
 export type Box = { readonly min: Vec3; readonly max: Vec3 };
 
-/** The box of `positions`, three numbers a point: of those `indices` names from `first` on, or of all; null for none. */
+/** The box around `positions`, or around the points that `count` indices name from `first`; null if there are none. */
 export function boxOf(positions: Float32Array, indices?: ArrayLike<number>, first = 0, count = Infinity): Box | null {
   const min = [Infinity, Infinity, Infinity];
   const max = [-Infinity, -Infinity, -Infinity];
@@ -21,7 +21,7 @@ export function boxOf(positions: Float32Array, indices?: ArrayLike<number>, firs
   return min[0] <= max[0] ? ({ min, max } as unknown as Box) : null;
 }
 
-/** The box that holds every one of `boxes`; null for none. */
+/** The box around all of `boxes`; null if there are none. */
 export function around(boxes: readonly Box[]): Box | null {
   if (boxes.length === 0) return null;
   const least = (axis: number) => Math.min(...boxes.map((box) => box.min[axis]));
@@ -29,7 +29,7 @@ export function around(boxes: readonly Box[]): Box | null {
   return { min: [least(0), least(1), least(2)], max: [most(0), most(1), most(2)] };
 }
 
-/** The box that holds `box` once `m` has moved it. */
+/** The box around `box` transformed by `m`. */
 export function moved(m: Mat4, box: Box): Box {
   const corners = new Float32Array(24);
   for (let corner = 0; corner < 8; corner++) {

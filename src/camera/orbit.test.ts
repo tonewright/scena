@@ -33,7 +33,7 @@ describe("an orbit", () => {
     expect(seen(at, [0, 0.3, 1])[2]).toBeLessThan(seen(at, [0, -0.3, 1])[2]);
   });
 
-  it("slides so that what is under the pointer follows it", () => {
+  it("pans so that what is under the pointer follows it", () => {
     const at = orbit.frame(BOX, VIEW);
     const centre: Vec3 = [0, 0, 0.9];
     const [x, y] = seen(orbit.pan(at, 30, -20, VIEW.height), centre);
@@ -41,7 +41,7 @@ describe("an orbit", () => {
     expect((-y / 2) * VIEW.height).toBeCloseTo(-20, 0);
   });
 
-  it("stops short of the poles, and between its nearest and its farthest", () => {
+  it("stops short of the poles, and stays between its nearest and farthest distance", () => {
     const at = orbit.frame(BOX, VIEW);
     expect(Math.abs(orbit.turn(at, 0, -9).elevation)).toBeLessThan(Math.PI / 2);
     expect([orbit.zoom(at, 0).distance, orbit.zoom(at, 1e9).distance]).toEqual([0.25, 8]);

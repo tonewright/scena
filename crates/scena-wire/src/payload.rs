@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The payload: a header, a table of where each array lies, then the arrays.
+//! The payload: a header, a table of entries, then the arrays.
 
 use std::borrow::Cow;
 use std::collections::HashSet;
@@ -10,14 +10,14 @@ use bytemuck::{cast_slice, Pod};
 
 use crate::{Error, Key, Mesh, Texture};
 
-/// The payload's version, which a reader of another refuses.
+/// The payload format's version. A reader accepts only its own.
 pub const VERSION: u16 = 1;
 
 const MAGIC: &[u8; 4] = b"SCNA";
 const HEAD: usize = 8;
 const ENTRY: usize = 16;
 
-/// The least an array takes to be worth a core of its own.
+/// The smallest array worth copying on its own core.
 #[cfg(feature = "parallel")]
 const SPREAD: usize = 1 << 20;
 
@@ -37,13 +37,13 @@ impl Piece<'_> {
 
 struct Entry {
     tag: [u8; 4],
-    /// Which thing of the payload it is of.
+    /// The item it belongs to.
     of: u32,
     at: usize,
     length: usize,
 }
 
-/// Meshes, shape keys and textures, gathered to be written once.
+/// Collects meshes, shape keys and textures, then writes them once.
 #[derive(Default)]
 pub struct Payload<'a> {
     entries: Vec<Entry>,
@@ -60,7 +60,7 @@ impl<'a> Payload<'a> {
         Self::default()
     }
 
-    /// Add a mesh by the name a viewer is to hold it by.
+    /// Add a mesh under the name the viewer will use.
     pub fn mesh(&mut self, name: &str, mesh: &Mesh<'a>) -> Result<(), Error> {
         if self.meshes.iter().any(|(held, _)| held == name) {
             return Err(Error::Twice(name.into()));
@@ -99,7 +99,7 @@ impl<'a> Payload<'a> {
         Ok(())
     }
 
-    /// Add a shape key of a mesh, which this payload holds or one before it did.
+    /// Add a shape key to a mesh in this payload or an earlier one.
     pub fn key(&mut self, mesh: &str, key: &Key<'a>) -> Result<(), Error> {
         let wanted = key.vertices.len();
         for (what, found) in [("moves", key.deltas.len()), ("turns", key.facing.map_or(wanted, <[_]>::len))] {
@@ -118,7 +118,7 @@ impl<'a> Payload<'a> {
         Ok(())
     }
 
-    /// Add a texture by the name a viewer is to hold it by.
+    /// Add a texture under the name the viewer will use.
     pub fn texture(&mut self, name: &str, texture: &Texture<'_, 'a>) -> Result<(), Error> {
         let Some(wanted) = texture.wanted() else {
             return Err(Error::Size(name.into()));
@@ -136,8 +136,7 @@ impl<'a> Payload<'a> {
         Ok(())
     }
 
-    /// Add bytes of the caller's own, lent or handed over, which Scena hands on unread: `tag` begins with `x`, and `of` is the
-    /// caller's.
+    /// Add your own bytes, borrowed or owned, which Scena returns unread. `tag` starts with `x`; `of` is a number you choose.
     pub fn own(&mut self, tag: [u8; 4], of: u32, bytes: impl Into<Cow<'a, [u8]>>) -> Result<(), Error> {
         if tag[0] != b'x' {
             return Err(Error::Tag(tag));
@@ -149,16 +148,16 @@ impl<'a> Payload<'a> {
         Ok(())
     }
 
-    /// How many bytes [`Self::write_into`] writes.
+    /// The payload's size in bytes.
     #[allow(clippy::len_without_is_empty)]
     pub fn len(&self) -> usize {
         self.head() + self.length
     }
 
-    /// Write the payload into `out`, which is exactly [`Self::len`] bytes: shared memory, or the body of a reply.
+    /// Write the payload into `out`, for example shared memory or a response body. Its length must be [`Self::len`].
     ///
     /// # Panics
-    /// Where `out` is of another size.
+    /// If `out` has another length.
     pub fn write_into(&self, out: &mut [u8]) -> Result<(), Error> {
         assert_eq!(out.len(), self.len(), "a payload is written into exactly its own size");
         self.fits()?;
@@ -175,7 +174,7 @@ impl<'a> Payload<'a> {
         Ok(())
     }
 
-    /// The payload in a buffer of its own.
+    /// Write the payload into a new buffer.
     pub fn finish(self) -> Result<Vec<u8>, Error> {
         self.fits()?;
         let mut out = vec![0; self.len()];

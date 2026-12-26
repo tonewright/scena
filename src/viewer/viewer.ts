@@ -10,17 +10,20 @@ import { unit, type Vec3 } from "../math/vector.ts";
 import { Loop } from "./loop.ts";
 import { Renderer, type Buffer } from "./renderer.ts";
 
-/** How a viewer is opened. */
+/** Options for a new `Viewer`. */
 export type Options = {
-  /** The shadings a frame may wear from the start. */
+  /** Shadings to add at once. */
   readonly shadings?: readonly Shading[];
-  /** Pixels drawn for each CSS pixel a side: 2 where left out, whatever the screen, as it is what smooths a shadow's edge. 1 costs a third less. */
+  /**
+   * Pixels drawn per CSS pixel along each side, 2 by default. The screen's pixel ratio is not used. 2 smooths shadow
+   * edges; 1 costs a third less.
+   */
   readonly scale?: number;
-  /** The most pixels drawn: on a larger canvas `scale` gives way. 4.2 million where left out. */
+  /** The most pixels drawn, 4.2 million by default. On a larger canvas `scale` is reduced. */
   readonly most?: number;
 };
 
-/** What a frame is asked for. */
+/** The time and canvas size a frame is made for. */
 export type View = {
   /** The time, in milliseconds. */
   readonly now: number;
@@ -30,23 +33,23 @@ export type View = {
   readonly aspect: number;
 };
 
-/** A line from the eye through a point of the canvas, in a mesh's own numbers. */
+/** A line from the camera through a point of the canvas, in a mesh's own space. */
 export type Ray = { readonly from: Vec3; readonly along: Vec3 };
 
-/** A picture as a file keeps it, and as `ImageData` takes it: RGBA from the top row down. */
+/** Pixels for `ImageData`: RGBA, top row first, alpha not premultiplied. */
 export type Picture = { readonly width: number; readonly height: number; readonly data: Uint8ClampedArray<ArrayBuffer> };
 
-/** A mesh by its name, or as a draw stands it. */
+/** A mesh by name, or a mesh with the `place` of a draw. */
 export type Stood = string | Pick<Draw, "mesh" | "place">;
 
-/** What a frame names and the viewer does not hold. */
+/** Names in a frame that the viewer does not have. */
 export type Missing = { readonly meshes: readonly string[]; readonly textures: readonly string[]; readonly shadings: readonly string[] };
 
 type Waiting = { readonly names: readonly string[]; readonly all: boolean; readonly done: () => void; readonly failed: (why: unknown) => void };
 
 /**
- * A canvas that draws textured models. Meshes, textures and shadings are handed over once, by name; each frame then
- * says whole what is drawn, in what, from where and in what light.
+ * Draws textured models on a canvas. Add meshes, textures and shadings once, by name. Each frame then describes
+ * everything to draw.
  */
 export class Viewer {
   private readonly gl: WebGL2RenderingContext;
@@ -71,12 +74,15 @@ export class Viewer {
   private gone = false;
   private size = { width: 0, height: 0 };
 
-  /** Throws a `ScenaError` where there is no WebGL2. Answers at once: what must compile does so beside the page. The canvas is as large as CSS makes it. */
+  /**
+   * Throws a `ScenaError` without WebGL2 and float render targets. Returns before shaders have compiled. CSS sets the
+   * canvas's size.
+   */
   constructor(readonly canvas: HTMLCanvasElement, { shadings = [], scale = 2, most = 4_200_000 }: Options = {}) {
     const gl = canvas.getContext("webgl2", { alpha: true, antialias: false, depth: false, premultipliedAlpha: true });
     if (!gl) throw new ScenaError("This browser has no WebGL2, which Scena draws with.");
-    // A canvas gives back the context it had, even one the GPU let go of, which then fails without a word.
-    if (gl.isContextLost()) throw new ScenaError("The GPU let go of this canvas. Another one can be drawn on.");
+    // A canvas returns its existing context even if that context is lost, and calls on it then fail silently.
+    if (gl.isContextLost()) throw new ScenaError("This canvas has lost its WebGL context. Use another canvas.");
     this.gl = gl;
     this.scale = scale;
     this.most = most;
@@ -98,43 +104,43 @@ export class Viewer {
     }, { signal });
     this.measure();
     this.watching = new ResizeObserver(() => {
-      // Drawn at once: a canvas given another size is blank until it is.
+      // Drawn at once, because a resized canvas is blank until it is.
       if (this.measure() || this.owed) this.next(performance.now());
     });
     this.watching.observe(canvas);
   }
 
-  /** Hold a mesh, in place of the one of that name; its keys go with it. */
+  /** Add a mesh, replacing any of that name and its shape keys. */
   mesh(name: string, mesh: Mesh): void {
     this.renderer?.hold(name, new Geometry(this.renderer.gpu, name, mesh));
     this.changed();
   }
 
-  /** The shape keys of a held mesh, in place of those it had. Their arrays are copied. */
+  /** Set a mesh's shape keys, replacing the ones it had. The arrays are copied. */
   keys(mesh: string, keys: readonly Key[]): void {
     this.geometry(mesh)?.keys(keys);
     this.changed();
   }
 
-  /** Write a run of one key's moves again, as a simulation does each step. */
+  /** Overwrite a range of one key's deltas, for example on each simulation step. */
   rewrite(mesh: string, name: string, run: KeyRun): void {
     this.geometry(mesh)?.key(name, run);
     this.changed();
   }
 
-  /** Hold a texture, in place of the one of that name. */
+  /** Add a texture, replacing any of that name. */
   texture(name: string, texture: Texture): void {
     this.renderer?.textures.put(name, texture);
     this.changed();
   }
 
-  /** Write a rectangle of a held `rgba8` texture again, as a brush does. */
+  /** Overwrite a rectangle of an `rgba8` texture, for example while painting. */
   texels(name: string, rect: Rect, data: Uint8Array): void {
     this.renderer?.textures.write(name, rect, data);
     this.changed();
   }
 
-  /** Hold a shading and start it compiling. One of the same name is worn until this one is ready. */
+  /** Add a shading and start compiling it. A compiled one of the same name stays in use until it is ready. */
   shading(shading: Shading): void {
     this.renderer?.surfaces.hold(shading);
     this.shadings.set(shading.name, shading);
@@ -142,52 +148,61 @@ export class Viewer {
     this.changed();
   }
 
-  /** Let go of meshes and textures. */
+  /** Remove meshes and textures. */
   drop({ meshes = [], textures = [] }: { readonly meshes?: Iterable<string>; readonly textures?: Iterable<string> }): void {
     for (const name of meshes) this.renderer?.drop(name);
     for (const name of textures) this.renderer?.textures.drop(name);
     this.changed();
   }
 
-  /** The texture formats this GPU takes as they are. */
+  /** The texture formats this GPU can read without conversion. */
   get formats(): readonly Format[] {
     return this.renderer?.textures.formats ?? ["rgba8"];
   }
 
-  /** Where frames come from: asked when one is due, and answered with null to leave the picture as it is. */
+  /** Set the function that makes each frame. Return null from it to leave the picture unchanged. */
   frames(source: (view: View) => Frame | null): void {
     this.source = source;
     this.changed();
   }
 
-  /** Something a frame says has changed: one is drawn on the next animation frame, however often this is called. */
+  /** Redraw on the next animation frame. Repeated calls draw once. */
   changed(): void {
     this.loop.ask();
   }
 
-  /** Draw a frame now and once each `ms`, with `step` run before each, until the stop it answers is called. */
+  /** Draw on the next animation frame and then every `ms`, calling `step` before each. Returns a function that stops it. */
   every(ms: number, step: (now: number) => void): () => void {
     return this.loop.every(ms, step);
   }
 
-  /** Call `then` after each frame drawn, until the stop it answers is called. */
+  /** Call `then` after each frame drawn. Returns a function that stops it. */
   drawn(then: () => void): () => void {
     this.after.add(then);
     return () => void this.after.delete(then);
   }
 
-  /** Call `then` when the GPU let go of everything and is back: hand over meshes and textures again. Shadings are kept. */
+  /**
+   * Call `then` when a lost WebGL context is restored, so you can add meshes and textures again. Shadings are kept.
+   * Returns a function that stops it.
+   */
   restored(then: () => void): () => void {
     this.again.add(then);
     return () => void this.again.delete(then);
   }
 
-  /** Settled once every shading named can draw, or all of them, and every texture is made; refused with what the driver said where one cannot. */
+  /**
+   * Resolves when the named shadings, or all, have compiled and every texture is ready. Rejects with the compiler's
+   * message if one fails.
+   */
   ready(names: readonly string[] = [...this.shadings.keys()]): Promise<void> {
     return this.once(names, false);
   }
 
-  /** What `frame` names that is not held: a mesh is left out of the picture, a texture reads as none, a shading throws. */
+  /**
+   * Names in `frame` the viewer does not have. A missing mesh is not drawn, a missing texture is treated as unset, and
+   * a missing shading makes drawing throw.
+   */
   missing({ draws }: Frame): Missing {
     const { renderer } = this;
     const not = (names: Iterable<string | undefined>, held: (name: string) => boolean) => [...new Set(names)].filter((name): name is string => name !== undefined && !held(name));
@@ -199,8 +214,8 @@ export class Viewer {
   }
 
   /**
-   * Draw `frame` now, for a page that has no `frames`. False, with the picture left as it was, while something it wears
-   * is still compiling: it is drawn once that is done.
+   * Draw `frame` now, for a page that does not use `frames`. Returns false and keeps the old picture while a shader
+   * compiles; the frame is drawn when it is ready.
    */
   draw(frame: Frame): boolean {
     const drawn = this.drawNow(frame);
@@ -209,7 +224,10 @@ export class Viewer {
     return drawn;
   }
 
-  /** The `id` of the draw under a point of the last frame, in CSS pixels from the canvas's top left; null for none. */
+  /**
+   * The `id` of the draw under a point of the last frame, in CSS pixels from the canvas's top left; null if there is
+   * none.
+   */
   async pick(x: number, y: number): Promise<number | null> {
     if (!this.renderer || !this.seen) return null;
     if (!this.renderer.isReady(true)) await this.once([], true);
@@ -217,7 +235,10 @@ export class Viewer {
     return this.renderer?.pick(Math.floor((x + 0.5) * scale), Math.floor((y + 0.5) * scale)) ?? null;
   }
 
-  /** The line through a point of the last frame, in CSS pixels from the top left, in a mesh's own numbers; null before a frame. */
+  /**
+   * The line through a point of the last frame, in CSS pixels from the top left, in a mesh's own space; null before the
+   * first frame.
+   */
   ray(mesh: Stood, x: number, y: number): Ray | null {
     const seen = this.through(mesh);
     const back = seen && invert(seen);
@@ -231,7 +252,10 @@ export class Viewer {
     return { from, along: unit([to[0] - from[0], to[1] - from[1], to[2] - from[2]]) };
   }
 
-  /** Where a point of a mesh's own numbers is in the last frame, in CSS pixels from the top left; null behind the eye. */
+  /**
+   * Where a point in a mesh's own space is in the last frame, in CSS pixels from the top left; null if it is behind the
+   * camera.
+   */
   project(mesh: Stood, point: Vec3): readonly [number, number] | null {
     const seen = this.through(mesh);
     if (!seen) return null;
@@ -239,7 +263,7 @@ export class Viewer {
     return w > 1e-6 ? [((x / w + 1) / 2) * this.size.width, ((1 - y / w) / 2) * this.size.height] : null;
   }
 
-  /** The box round meshes at rest, or round draws where they stand, for a camera to frame; null where none is held. */
+  /** The box, in Scena's space, around meshes at rest or draws at their `place`; null if the viewer has none of them. */
   box(...of: readonly Stood[]): Box | null {
     return around(of.flatMap((one) => {
       const { mesh, place } = stoodAs(one);
@@ -248,7 +272,7 @@ export class Viewer {
     }));
   }
 
-  /** What is drawn now, as pixels at the size the canvas is drawn at: waits for what it wears to compile. Null where there is nothing to draw. */
+  /** The current frame's pixels, at the drawing buffer's size. Waits for its shaders. Null if there is nothing to draw. */
   async capture(): Promise<Picture | null> {
     const frame = this.source?.(this.view(performance.now())) ?? this.given ?? this.seen;
     if (!frame) return null;
@@ -261,8 +285,8 @@ export class Viewer {
     if (!pixels) return null;
     const data = new Uint8ClampedArray(pixels.length);
     for (let row = 0; row < height; row++) data.set(pixels.subarray(row * width * 4, (row + 1) * width * 4), (height - 1 - row) * width * 4);
-    // The canvas holds colour times alpha, as the page takes it; a picture's file does not. A glow is colour with less
-    // alpha than it, which no file can say, so it takes as much as it is bright.
+    // The canvas stores premultiplied colour, and an image file does not. In a glow the colour is brighter than its
+    // alpha, which a file cannot store, so its alpha is raised to its brightness.
     for (let at = 0; at < data.length; at += 4) {
       const alpha = (data[at + 3] = Math.max(data[at], data[at + 1], data[at + 2], data[at + 3]));
       if (alpha === 0 || alpha === 255) continue;
@@ -271,14 +295,17 @@ export class Viewer {
     return { width, height, data };
   }
 
-  /** Let go of the GPU. The canvas can be drawn on again only while it stays in the page. */
+  /**
+   * Free all GPU resources. If the canvas is not in the page its WebGL context is lost too, and the canvas cannot be
+   * reused.
+   */
   dispose(): void {
     this.gone = true;
     this.loop.stop();
     this.watching.disconnect();
     this.ended.abort();
     if (this.polling !== null) clearTimeout(this.polling);
-    for (const { failed } of this.waiting) failed(new ScenaError("The viewer was let go of."));
+    for (const { failed } of this.waiting) failed(new ScenaError("The viewer has been disposed."));
     this.waiting = [];
     this.renderer?.dispose();
     this.renderer = null;
@@ -309,7 +336,7 @@ export class Viewer {
   private geometry(name: string): Geometry | null {
     if (!this.renderer) return null;
     const mesh = this.renderer.meshes.get(name);
-    if (!mesh) throw new ScenaError(`No mesh is held as ${name}.`);
+    if (!mesh) throw new ScenaError(`The viewer has no mesh named ${name}.`);
     return mesh;
   }
 
@@ -338,7 +365,7 @@ export class Viewer {
     canvas.width = width;
     canvas.height = height;
     if (canvas.clientWidth !== this.size.width || canvas.clientHeight !== this.size.height) {
-      // No CSS says how large it is, so its own pixels do, and would grow with each measure.
+      // Without a CSS size the canvas takes the size of its drawing buffer, and would grow with each measurement.
       canvas.style.width = `${this.size.width}px`;
       canvas.style.height = `${this.size.height}px`;
     }
@@ -347,7 +374,7 @@ export class Viewer {
 
   private once(names: readonly string[], all: boolean): Promise<void> {
     return new Promise((done, failed) => {
-      if (this.gone) return failed(new ScenaError("The viewer was let go of."));
+      if (this.gone) return failed(new ScenaError("The viewer has been disposed."));
       this.waiting.push({ names, all, done, failed });
       this.answer();
     });
@@ -361,7 +388,7 @@ export class Viewer {
       if (!this.renderer) return;
       const compiling = this.renderer.settle();
       this.answer();
-      // Said once each, as what it was to replace goes on being worn and nothing on screen tells.
+      // Logged once each. The replaced shading stays in use, so nothing on screen shows the error.
       for (const why of this.renderer.surfaces.failures()) {
         if (!this.told.has(why)) console.error(why.message);
         this.told.add(why);

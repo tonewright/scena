@@ -1,7 +1,10 @@
 import { load, read } from "../../src/wire/index.ts";
 import type { Opener, Part } from "./opened.ts";
 
-/** A payload `scena-wire` wrote. Its parts, where its writer tells them, are JSON under `xprt`; else each mesh is one. */
+/**
+ * Opens a payload written by `scena-wire`. Its parts are read as JSON from the tag `xprt`; without it, each mesh is one
+ * part.
+ */
 export const scna: Opener = (bytes) => {
   const payload = read(bytes);
   const told = payload.own("xprt");

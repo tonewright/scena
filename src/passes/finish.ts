@@ -28,7 +28,7 @@ uniform vec2 way;
 out vec4 blurred;
 
 void main() {
-  // Nine texels of a bell in five reads, each between two of them.
+  // A nine-texel Gaussian blur in five reads, each between two texels.
   vec3 sum = texture(picture, uv).rgb * 0.2270270270;
   sum += (texture(picture, uv + way * 1.3846153846).rgb + texture(picture, uv - way * 1.3846153846).rgb) * 0.3162162162;
   sum += (texture(picture, uv + way * 3.2307692308).rgb + texture(picture, uv - way * 3.2307692308).rgb) * 0.0702702703;
@@ -47,7 +47,7 @@ uniform int tone;
 ${COLOUR}
 out vec4 finished;
 
-// The picture's alpha holds how much of a pixel nothing covers.
+// The picture's alpha stores the share of each pixel that nothing covers.
 vec4 drawn_at(vec2 at) {
   vec4 c = texture(picture, at);
   return vec4(c.rgb, 1.0 - c.a);
@@ -73,7 +73,8 @@ void main() {
   float there = clamp(c.a, 0.0, 1.0);
   vec3 spill = strength > 0.0 ? texture(bloom, uv).rgb * strength : vec3(0.0);
   vec3 lit = seen(c.rgb / max(c.a, 1e-4) + spill) * there + seen(spill * halo) * (1.0 - there);
-  // The page blends in sRGB, which darkens a veil: it is given what light comes to over black, and alpha enough to hold it.
+  // Browsers blend in sRGB, which darkens transparent areas. The output is the colour the light has over black, with
+  // enough alpha to hold it.
   vec3 told = linear_to_srgb(lit);
   finished = vec4(told, max(there, max(told.r, max(told.g, told.b))));
 }`;
@@ -89,7 +90,7 @@ type Buffers = {
   textures: readonly [whole: WebGLTexture, one: WebGLTexture, other: WebGLTexture];
 };
 
-/** Where a picture is drawn, in linear light with several samples a pixel, and how it reaches the canvas. */
+/** The multisampled linear-light buffer a picture is drawn in, and the final pass to the canvas. */
 export class Finisher implements Pass {
   readonly programs: readonly Program[];
   private readonly bright: Program;
@@ -104,7 +105,7 @@ export class Finisher implements Pass {
     this.programs = [this.bright, this.blur, this.last];
   }
 
-  /** Point what is drawn next at a clean picture of this size. */
+  /** Clear a buffer of this size and draw to it from now on. */
   begin(width: number, height: number): void {
     const { gl } = this.gpu;
     this.gpu.onto(this.sized(width, height).drawn.target, width, height);
@@ -113,8 +114,8 @@ export class Finisher implements Pass {
   }
 
   /**
-   * Draw what `then` draws with its alpha as how many of a pixel's samples it covers. What is stored is colour, and
-   * nothing for alpha: blending is what keeps the share it was given from being counted a second time there.
+   * Run `then` with alpha as coverage: it sets how many of a pixel's samples are drawn. Blending keeps the colour and
+   * writes zero alpha. Otherwise the alpha would be counted a second time.
    */
   covering(then: () => void): void {
     const { gl } = this.gpu;
@@ -129,7 +130,7 @@ export class Finisher implements Pass {
     }
   }
 
-  /** Finish it onto the canvas; `ground` is how high up the picture the floor is. */
+  /** Draw the final picture to the canvas. `ground` is the height of the floor in the picture. */
   end({ bloom, floor = 0, tone = true }: Finish, ground: number): void {
     const { gpu, buffers } = this;
     if (!buffers) return;

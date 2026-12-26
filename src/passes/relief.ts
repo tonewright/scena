@@ -44,9 +44,9 @@ const CLOSED = `${READ}
 out vec4 closed;
 
 const int TAPS = 12;
-// How far it looks, as a share of the picture.
+// The sampling radius, as a share of the picture.
 const float SPREAD = 0.07;
-// How far above its own plane a neighbour must rise: without it a flat surface closes itself.
+// How far a neighbour must rise above the pixel's own plane. Without this a flat surface would occlude itself.
 const float LEAST = 0.05;
 
 void main() {
@@ -98,7 +98,7 @@ const READS = { normals: UNITS.own, depths: UNITS.own + 1, closed: UNITS.occlusi
 
 type Buffers = { width: number; height: number; textures: WebGLTexture[]; faced: WebGLFramebuffer; shut: WebGLFramebuffer };
 
-/** How the shape lies before the eye, how closed in each pixel is, and the lines its folds draw. */
+/** Draws normals and depth, and from them the ambient occlusion and the inner lines. */
 export class Relief implements Pass {
   readonly programs: readonly Program[];
   private readonly faces: Program;
@@ -113,7 +113,7 @@ export class Relief implements Pass {
     this.programs = [this.faces, this.closes, this.inks];
   }
 
-  /** Draw the shape and work out the occlusion, left where a shading reads it. */
+  /** Draw normals and depth, and compute the occlusion that shadings read. */
   draw(stage: Stage, textures: Textures): void {
     const { gpu } = this;
     const { gl } = gpu;
@@ -128,7 +128,7 @@ export class Relief implements Pass {
     gpu.cover(this.closes);
   }
 
-  /** Lay the inner lines over the target bound now. */
+  /** Draw the inner lines over the bound target. */
   ink({ colour: [r, g, b] }: Outline): void {
     const { gl } = this.gpu;
     this.bind();
@@ -140,7 +140,7 @@ export class Relief implements Pass {
     gl.disable(gl.BLEND);
   }
 
-  /** Put the occlusion where a shading reads it. */
+  /** Bind the occlusion to the unit shadings read it from. */
   bindClosed(): void {
     if (this.buffers) this.gpu.bind(UNITS.occlusion, this.buffers.textures[2]);
   }

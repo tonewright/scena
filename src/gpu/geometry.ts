@@ -10,16 +10,16 @@ import type { Gpu } from "./gpu.ts";
 
 let changes = 0;
 
-/** One mesh on the GPU: its buffers, its shape keys as they are worn, and its pose. */
+/** One mesh on the GPU: its buffers, its applied shape keys and its pose. */
 export class Geometry {
   readonly space: Space;
   readonly stands: Mat4;
-  /** Its box in its own numbers, and in Scena's space. */
+  /** Its box in its own space, and in Scena's. */
   readonly own: Box;
   readonly box: Box;
   readonly vertices: number;
   readonly count: number;
-  /** A number no other mesh or shape has had: another whenever a key, a weight or the pose moves it. */
+  /** A number unique to this mesh and shape. It changes whenever a key, a weight or the pose does. */
   version = ++changes;
   private readonly gl: WebGL2RenderingContext;
   private readonly vao: WebGLVertexArrayObject;
@@ -32,7 +32,7 @@ export class Geometry {
   private weights: ReadonlyMap<string, number> | undefined;
   private pose: Float32Array | undefined;
   private readonly skinned: boolean;
-  /** What a key is laid over. Copies, or a mesh would hold every byte it came among. */
+  /** What shape keys are added to. Copied, or a mesh would keep the whole buffer it arrived in alive. */
   private readonly rest: { readonly positions: Float32Array; readonly normals: Int8Array; readonly tangents: Int8Array };
   private palette: { texture: WebGLTexture; rows: number } | null = null;
   private bones = 0;
@@ -82,15 +82,15 @@ export class Geometry {
     gpu.array(null);
   }
 
-  /** Its box at rest in Scena's space, standing at `place` in its own axes. */
+  /** Its box at rest in Scena's space, transformed by `place`. */
   boxAt(place: Mat4 | undefined): Box {
     return place ? moved(multiply(this.stands, place), this.own) : this.box;
   }
 
-  /** The shape keys it is reshaped by, in place of those it had. */
+  /** Set its shape keys, replacing the ones it had. */
   keys(keys: readonly Key[]): void {
     for (const { name, vertices, deltas, facing } of keys) {
-      if (deltas.length !== vertices.length * 3 || (facing && facing.length !== vertices.length * 8)) throw new ScenaError(`The key ${name} moves ${vertices.length} vertices and says how far for ${deltas.length / 3}.`);
+      if (deltas.length !== vertices.length * 3 || (facing && facing.length !== vertices.length * 8)) throw new ScenaError(`The key ${name} moves ${vertices.length} vertices and has offsets for ${deltas.length / 3}.`);
       for (const vertex of vertices) if (vertex >= this.vertices) throw new ScenaError(`The key ${name} moves vertex ${vertex}, and the mesh ${this.name} has ${this.vertices}.`);
     }
     const back = this.shape?.at(new Map()) ?? [];
@@ -106,7 +106,10 @@ export class Geometry {
     this.weights = undefined;
   }
 
-  /** Stand as a frame says: reshaped by `weights`, then posed; each only where it is another object than the last. */
+  /**
+   * Apply a frame's shape key `weights`, then its pose. Each is applied only if it is a different object from the last
+   * one.
+   */
   stand(pose: Float32Array | undefined, weights: ReadonlyMap<string, number> | undefined): void {
     if (this.shape && (weights !== this.weights || weights === undefined)) {
       const laid = this.shape.at(weights ?? new Map());
@@ -121,7 +124,7 @@ export class Geometry {
     if (pose && this.bones > 0) this.posed(pose);
   }
 
-  /** Bind its buffers and its pose for a draw; how many bones it is posed by. */
+  /** Bind its buffers and pose for a draw. Returns how many bones the pose has. */
   bind(): number {
     this.gpu.array(this.vao);
     if (this.palette) this.gpu.bind(UNITS.pose, this.palette.texture);
@@ -143,7 +146,7 @@ export class Geometry {
   private checked({ positions, normals, tangents, uvs, uvs2, colours, skin, indices }: Mesh): void {
     const rows = [["positions", positions, 3], ["normals", normals, 4], ["tangents", tangents, 4], ["uvs", uvs, 2], ["uvs2", uvs2, 2], ["colours", colours, 4], ["joints", skin?.joints, 8], ["weights", skin?.weights, 8]] as const;
     for (const [what, data, each] of rows) {
-      if (data?.length && data.length !== this.vertices * each) throw new ScenaError(`The mesh ${this.name} has ${Math.floor(this.vertices)} vertices and ${data.length} numbers of ${what}, ${each} a vertex.`);
+      if (data?.length && data.length !== this.vertices * each) throw new ScenaError(`The mesh ${this.name} has ${Math.floor(this.vertices)} vertices and ${data.length} numbers of ${what}, which needs ${each} per vertex.`);
     }
     if (indices.length % 3 !== 0) throw new ScenaError(`The mesh ${this.name} has ${indices.length} indices, which are not whole triangles.`);
   }

@@ -3,13 +3,13 @@ import type { Axis, Key, Mesh, Space } from "../contract/mesh.ts";
 import type { Channel, Format, Texture } from "../contract/texture.ts";
 import type { Vec3 } from "../math/vector.ts";
 
-/** What `scena-wire` wrote, as a viewer takes it: every array is a view of the bytes that came, and nothing is copied. */
+/** A decoded payload. Its arrays are views of the received bytes. */
 export type Payload = {
   readonly meshes: ReadonlyMap<string, Mesh>;
-  /** Each mesh's shape keys, by the mesh's name; the mesh may have come in another payload. */
+  /** Shape keys by mesh name. The mesh may be in another payload. */
   readonly keys: ReadonlyMap<string, readonly Key[]>;
   readonly textures: ReadonlyMap<string, Texture>;
-  /** Bytes of the writer's own, by the tag and the number it wrote them under; null for none. */
+  /** The writer's own bytes for this tag and number, or null. */
   own(tag: string, of?: number): Uint8Array | null;
 };
 
@@ -24,12 +24,12 @@ const FORMATS: Readonly<Record<number, Format>> = { 0: "rgba8", 1: "bc1", 2: "bc
 type Place = { readonly at: number; readonly length: number };
 type View<T> = { new (buffer: ArrayBufferLike, at: number, length: number): T; readonly BYTES_PER_ELEMENT: number };
 
-/** Read a payload. Throws a `ScenaError` on bytes that are not one, or are one of another version. */
+/** Decode a payload. Throws a `ScenaError` if the bytes are not one, or are of another version. */
 export function read(buffer: ArrayBufferLike): Payload {
   const view = new DataView(buffer);
-  if (buffer.byteLength < HEAD || view.getUint32(0, true) !== MAGIC) throw new ScenaError("These bytes are no payload of Scena's.");
+  if (buffer.byteLength < HEAD || view.getUint32(0, true) !== MAGIC) throw new ScenaError("These bytes are not a Scena payload.");
   const version = view.getUint16(4, true);
-  if (version !== VERSION) throw new ScenaError(`This payload is of version ${version}, and this Scena reads ${VERSION}.`);
+  if (version !== VERSION) throw new ScenaError(`This payload has version ${version}, and this Scena reads version ${VERSION}.`);
   const count = view.getUint16(6, true);
   if (HEAD + count * ENTRY > buffer.byteLength) throw cut();
 
@@ -63,7 +63,7 @@ export function read(buffer: ArrayBufferLike): Payload {
   };
 
   const text = new TextDecoder();
-  // Copied out first, as a decoder refuses shared memory.
+  // Copied first, because `TextDecoder` refuses shared memory.
   const said = (thing: Map<string, Place>, tag: string) => text.decode(Uint8Array.from(one(thing, tag, Uint8Array)));
   const meshes = new Map<string, Mesh>();
   const keys = new Map<string, Key[]>();
@@ -132,5 +132,5 @@ function record(words: Uint32Array, count: number): Uint32Array {
 }
 
 function cut(): ScenaError {
-  return new ScenaError("This payload is cut short, or was spoilt on its way.");
+  return new ScenaError("This payload is truncated or damaged.");
 }

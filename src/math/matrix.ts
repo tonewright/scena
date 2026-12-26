@@ -1,6 +1,6 @@
 import type { Vec3 } from "./vector.ts";
 
-/** Sixteen numbers, column by column, as a shader takes them. */
+/** Sixteen numbers in column-major order. */
 export type Mat4 = Float32Array;
 
 export const IDENTITY: Mat4 = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);

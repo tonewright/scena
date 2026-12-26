@@ -5,7 +5,7 @@ const SIZE = { width: 200, height: 160 };
 
 export const flat = (name: string, colour: string, more = "") => shading({ name, shade: `vec3 shade(Surface s, Light l) { ${more} return ${colour}; }` });
 
-/** `beside` leaves the canvases before it in the page. */
+/** `beside` keeps the earlier canvases in the page. */
 export function opened(shadings: readonly Shading[] = [plain], beside = false): Viewer {
   const canvas = document.createElement("canvas");
   canvas.style.cssText = `display: block; width: ${SIZE.width}px; height: ${SIZE.height}px`;
@@ -31,7 +31,7 @@ export async function middle(viewer: Viewer): Promise<number[]> {
   return [...data.subarray(at, at + 4)];
 }
 
-/** How many of each call a context is asked while `then` runs. */
+/** How many times each WebGL call is made while `then` runs. */
 function counted(viewer: Viewer, then: () => void): Record<string, number> {
   const gl = viewer.canvas.getContext("webgl2") as unknown as Record<string, unknown>;
   const counts: Record<string, number> = {};
@@ -63,7 +63,7 @@ export async function picks() {
   return { answers, sides: left[0] < right[0], off, box: viewer.box("left", { mesh: "right", place }), none: viewer.box("nobody") };
 }
 
-/** What each kind of change makes a frame do again. */
+/** Which work each kind of change causes. */
 export async function work() {
   const bare = flat("bare", "s.colour");
   const viewer = opened([plain, bare]);
@@ -101,7 +101,7 @@ export async function replaced() {
   return { first, kept, second, why, after: await middle(viewer) };
 }
 
-/** A look and a layer that call everything alike, and a layer that cannot compile. */
+/** A shading and a layer that use the same names, and a layer that does not compile. */
 export async function joined() {
   const names = "#define tight 20.0\nconst float A = 1.0, B = tight / 40.0;\n";
   const look = shading({ name: "look", values: { much: "float" }, shade: `${names}vec3 shade(Surface s, Light l) { return vec3(material.much * A, 0.0, 0.0); }` });

@@ -1,4 +1,4 @@
-/** Draws on demand, at most once an animation frame, however often it is asked. */
+/** Draws on demand, at most once per animation frame. */
 export class Loop {
   private asked = 0;
   private readonly steps = new Set<(now: number) => void>();
@@ -11,7 +11,10 @@ export class Loop {
     if (this.asked === 0) this.asked = requestAnimationFrame((now) => this.run(now));
   }
 
-  /** Draw now and once each `ms` after, whatever the screen's rate, `step` run before each, until the stop it answers is called. */
+  /**
+   * Draw on the next animation frame and then every `ms`, whatever the screen's refresh rate, calling `step` before
+   * each. Returns a function that stops it.
+   */
   every(ms: number, step: (now: number) => void): () => void {
     const due = () => {
       this.steps.add(step);
@@ -41,7 +44,7 @@ export class Loop {
     try {
       for (const step of steps) step(now);
     } finally {
-      // After the steps: a draw one of them asks for is this one.
+      // Cleared after the steps, so that a draw one of them asks for is this one.
       this.asked = 0;
     }
     this.draw(now);

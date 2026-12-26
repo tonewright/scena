@@ -5,12 +5,12 @@ import { layer, layered, shading } from "./shading.ts";
 const shade = "vec3 shade(Surface s, Light l) { return s.colour; }";
 
 describe("a shading", () => {
-  it("makes materials that wear it", () => {
+  it("makes its materials", () => {
     const silk = shading({ name: "silk", textures: ["weave"], values: { gloss: "float" }, shade });
     expect(silk.material({ base: "skirt", textures: { weave: "twill" }, values: { gloss: 0.4 } })).toEqual({ shading: "silk", base: "skirt", textures: { weave: "twill" }, values: { gloss: 0.4 } });
-    // @ts-expect-error: a value it does not declare is refused as it is typed.
+    // @ts-expect-error: a value the shading does not declare.
     silk.material({ values: { glos: 0.4 } });
-    // @ts-expect-error: and so is a texture.
+    // @ts-expect-error: a texture it does not declare.
     silk.material({ textures: { wave: "twill" } });
   });
 
@@ -30,31 +30,31 @@ describe("a shading", () => {
   });
 });
 
-describe("a look with layers over it", () => {
+describe("a shading with layers", () => {
   const surface = "void surface(inout Surface s, Light l) {}";
   const silk = shading({ name: "silk", textures: ["mask"], values: { gloss: "float" }, facts: { damp: "float" }, shade });
   const oil = layer({ name: "oil", textures: ["mask"], values: { deep: "float" }, facts: { damp: "float" }, surface });
 
-  it("is a shading of its own, each name a layer's own within it, with the look worn meanwhile", () => {
+  it("is a new shading with separate names for each layer, and uses the base shading until it compiles", () => {
     const oiled = layered(silk, oil);
     expect(oiled).toMatchObject({ name: "silk+oil", look: "silk", until: "silk", textures: ["mask", "oil_mask"] });
     expect(oiled.material({ base: "skirt", values: { gloss: 0.4 } }, { oil: { textures: { mask: "spill" }, values: { deep: 2 } } }))
       .toEqual({ shading: "silk+oil", base: "skirt", textures: { oil_mask: "spill" }, values: { gloss: 0.4, oil_deep: 2 } });
-    // @ts-expect-error: a layer that is not over it is refused as it is typed.
+    // @ts-expect-error: a layer that is not on this shading.
     expect(() => oiled.material({}, { snow: {} })).toThrow("The shading silk+oil wears no layer snow");
-    // @ts-expect-error: and so is a value the layer does not declare.
+    // @ts-expect-error: a value the layer does not declare.
     oiled.material({}, { oil: { values: { gloss: 2 } } });
   });
 
-  it("takes more layers later, and any look of a list", () => {
+  it("takes more layers later, and works on any shading of a list", () => {
     const wax = layer({ name: "wax", surface });
     expect(layered(layered(silk, oil), wax)).toMatchObject({ name: "silk+oil+wax", look: "silk", until: "silk+oil", textures: ["mask", "oil_mask"] });
     const plush = shading({ name: "plush", values: { deep: "float" }, shade });
     expect([silk, plush].map((look) => layered(look, oil).name)).toEqual(["silk+oil", "plush+oil"]);
   });
 
-  it("is refused where one layer lies on it twice, a name comes to two things, two say a fact two ways, or together they read too many textures", () => {
-    // @ts-expect-error: a look with none over it wears no layer.
+  it("is refused for a layer used twice, a name used for two things, a fact with two types, or too many textures", () => {
+    // @ts-expect-error: a shading without layers takes no layer values.
     expect(() => silk.material({}, { oil: {} })).toThrow("The shading silk wears no layer oil");
     expect(() => layered(shading({ name: "tar", values: { oil_deep: "float" }, shade }), oil)).toThrow("The shading tar+oil names something oil_deep, as its layer oil's deep is called in it");
     expect(() => layer({ name: "thin_oil", surface })).toThrow("The layer thin_oil is no name for a layer");

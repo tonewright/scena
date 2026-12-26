@@ -11,7 +11,7 @@ import { finestOf, heldAt, lackOf, Store, type Held } from "./store.ts";
 
 const READS = { sheet: UNITS.own, made: UNITS.own + 1, painted: UNITS.own + 2 };
 
-/** What one context holds. */
+/** What one WebGL context holds. */
 type On = {
   readonly gpu: Gpu;
   readonly store: Store;
@@ -23,8 +23,8 @@ type On = {
 type Over = { readonly texture: WebGLTexture; readonly level: number; readonly width: number; readonly height: number };
 
 /**
- * A canvas that shows one texture flat: any channel, any level, at any size, in the format its file stores. It draws
- * from the levels it has been handed so far, so a large file is read only as far as the view needs.
+ * Shows one texture flat on a canvas: any channel, level and size, in its stored format. It draws with the levels it
+ * has so far, so you can load only those a view needs.
  */
 export class FlatViewer {
   private readonly gl: WebGL2RenderingContext;
@@ -36,12 +36,12 @@ export class FlatViewer {
   private over: Over | null = null;
   private asked = 0;
 
-  /** Throws a `ScenaError` where there is no WebGL2. The canvas's `width` and `height` are the caller's to set. */
+  /** Throws a `ScenaError` without WebGL2. You set the canvas's `width` and `height`. */
   constructor(readonly canvas: HTMLCanvasElement) {
     const gl = canvas.getContext("webgl2", { alpha: true, antialias: false, depth: false, premultipliedAlpha: true });
     if (!gl) throw new ScenaError("This browser has no WebGL2, which Scena draws with.");
-    // A canvas gives back the context it had, even one the GPU let go of, which then fails without a word.
-    if (gl.isContextLost()) throw new ScenaError("The GPU let go of this canvas. Another one can be drawn on.");
+    // A canvas returns its existing context even if that context is lost, and calls on it then fail silently.
+    if (gl.isContextLost()) throw new ScenaError("This canvas has lost its WebGL context. Use another canvas.");
     this.gl = gl;
     this.on = made(gl);
     const { signal } = this.ended;
@@ -56,13 +56,16 @@ export class FlatViewer {
     }, { signal });
   }
 
-  /** Call `then` when the GPU let go of everything and is back: hand over the sheet, its levels and marks again. */
+  /**
+   * Call `then` when a lost WebGL context is restored: pass the sheet, its levels and marks again. Returns a function
+   * that stops it.
+   */
   restored(then: () => void): () => void {
     this.again.add(then);
     return () => void this.again.delete(then);
   }
 
-  /** Settled once it can draw; refused where it never will. */
+  /** Resolves once it can draw. Rejects if it never can. */
   async ready(): Promise<void> {
     while (!this.ended.signal.aborted) {
       if (this.on) {
@@ -72,35 +75,35 @@ export class FlatViewer {
       }
       await new Promise((then) => setTimeout(then, 4));
     }
-    throw new ScenaError("The viewer was let go of.");
+    throw new ScenaError("The viewer has been disposed.");
   }
 
-  /** Whether this GPU has textures as large as `sheet`. */
+  /** Whether this GPU supports textures as large as `sheet`. */
   fits(sheet: Sheet): boolean {
     return this.on?.store.fits(sheet) ?? true;
   }
 
-  /** Show the sheet of this name, with the levels it was handed before; a new one waits for `levels`. */
+  /** Show the sheet of this name with any levels it already has. A new one needs `levels`. */
   sheet(name: string, sheet: Sheet): void {
     this.paint(null);
-    // The one shown is let go of first, or one too large for the GPU would leave it half shown.
+    // Remove the sheet shown first. Otherwise one too large for the GPU would leave it half shown.
     this.shown = null;
     this.shown = this.on?.store.take(name, sheet) ?? null;
     this.changed();
   }
 
-  /** Show nothing. The sheets handed over are kept. */
+  /** Show nothing. Sheets already passed are kept. */
   clear(): void {
     this.shown = null;
     this.changed();
   }
 
-  /** What to hand over before `level` of the sheet shown can be drawn; null for nothing. */
+  /** What to pass before `level` can be drawn; null if nothing. */
   lacks(level: number): Lack | null {
     return this.shown && lackOf(this.shown, level);
   }
 
-  /** Hand over what a `Lack` asked for: its levels from the largest, laid end to end. */
+  /** Pass the levels a `Lack` asked for, largest first, one after another. */
   levels(of: Lack["of"], from: number, data: Uint8Array): void {
     if (!this.shown || !this.on) return;
     const { store } = this.on;
@@ -110,8 +113,8 @@ export class FlatViewer {
   }
 
   /**
-   * Draw a level in place of the sheet's own until another is given, or null for the sheet as it is. With a `region`,
-   * only that much of the level painted before is written. Whether it is shown.
+   * Draw this level instead of the sheet until called again; null shows the sheet. With `region`, only that part of the
+   * level painted before is updated. Returns whether it is shown.
    */
   paint(painted: Painted | null): boolean {
     this.changed();
@@ -140,7 +143,7 @@ export class FlatViewer {
     return true;
   }
 
-  /** Hold how a mesh lies on the sheets, drawn as each look asks; null for none. */
+  /** Set how a mesh lies on the sheet; `Look.marks` chooses what is drawn. Null for none. */
   marks(data: MarksData | null): void {
     this.on?.marked.hold(data);
     this.changed();
@@ -152,12 +155,12 @@ export class FlatViewer {
     this.changed();
   }
 
-  /** Draw again on the next animation frame, as after the canvas took another size. */
+  /** Redraw on the next animation frame, for example after resizing the canvas. */
   changed(): void {
     if (this.asked === 0) this.asked = requestAnimationFrame(() => this.draw());
   }
 
-  /** Draw now. False, and the canvas left as it was, while what it draws with is still compiling: it is drawn once that is done. */
+  /** Draw now. Returns false and keeps the old picture while shaders compile; it is drawn when they are ready. */
   draw(): boolean {
     cancelAnimationFrame(this.asked);
     this.asked = 0;
@@ -187,7 +190,7 @@ export class FlatViewer {
     return true;
   }
 
-  /** The texel under a pixel of the canvas, at the level shown there; `beneath` reads the sheet under what is painted. */
+  /** The texel under a canvas pixel, at the level shown there. `beneath` reads the sheet below what is painted. */
   async texel(px: number, py: number, beneath = false): Promise<Texel | null> {
     await this.ready();
     const { on, look, shown, over } = this;
@@ -213,7 +216,7 @@ export class FlatViewer {
     return { x: Math.floor(x / each) * each, y: Math.floor(y / each) * each, level, values: [values[0], values[1], values[2], values[3]] };
   }
 
-  /** Let go of everything on the GPU. */
+  /** Free all GPU resources. */
   dispose(): void {
     cancelAnimationFrame(this.asked);
     this.ended.abort();
@@ -253,6 +256,6 @@ function bind(gpu: Gpu, program: Program, { sheet, stored, own, made }: Held, ov
   program.ivec4("levels", own.base, sheet.levels, made?.base ?? chain, chain);
   program.int("painted_level", over?.level ?? -1);
   program.int("srgb", isColour(sheet) ? 1 : 0);
-  // Bytes handed over decoded are in their own order already.
+  // Decoded levels are already in RGBA order.
   program.int("swapped", stored.format === "bgra8" ? 1 : 0);
 }

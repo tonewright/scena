@@ -4,7 +4,7 @@ import { PNG } from "pngjs";
 
 import { open } from "../../tests/browser.ts";
 
-/** `npm run hero`: draws the README's picture, on the paper it is shown on. */
+/** `npm run hero`: draws the README's picture on its background. */
 const PAPER = [244, 240, 232] as const;
 const FOLDER = fileURLToPath(new URL("./", import.meta.url));
 

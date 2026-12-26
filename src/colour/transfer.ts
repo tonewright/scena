@@ -1,16 +1,16 @@
 import type { Vec3 } from "../math/vector.ts";
 
-/** One sRGB value from 0 to 1, as CSS or a picture stores it, in linear light. */
+/** Convert one sRGB value (0 to 1) to linear light. */
 export function toLinear(stored: number): number {
   return stored <= 0.04045 ? stored / 12.92 : ((stored + 0.055) / 1.055) ** 2.4;
 }
 
-/** One value of linear light from 0 to 1, as sRGB stores it. */
+/** Convert one linear value (0 to 1) to sRGB. */
 export function toSrgb(light: number): number {
   return light <= 0.0031308 ? light * 12.92 : 1.055 * light ** (1 / 2.4) - 0.055;
 }
 
-/** A CSS colour, `#5af` or `#55aaff`, in linear light. */
+/** Convert a CSS colour, `#5af` or `#55aaff`, to linear light. */
 export function css(hex: string): Vec3 {
   const digits = /^#(?:([0-9a-f]{3})|([0-9a-f]{6}))$/i.exec(hex);
   if (!digits) throw new RangeError(`${hex} is no colour: write #rgb or #rrggbb`);

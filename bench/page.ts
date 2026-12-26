@@ -1,21 +1,21 @@
 import { css, orbit, plain, STUDIO, Viewer, type Frame } from "../src/index.ts";
 import { character, draws, keys, LAYERS, PARTS, pose, sheet } from "./model.ts";
 
-/** A median frame, in milliseconds: the page's time to ask for it, and the GPU's to draw it. */
+/** The median of a frame's page time and GPU time, in milliseconds. */
 export type Timed = { page: number; gpu: number };
 
 export type Measured = {
   gpu: string;
   drawn: readonly [width: number, height: number];
-  /** From nothing to a finished picture: shaders compiled, everything handed over. */
+  /** From an empty page to the first picture, compiling shaders and uploading everything. */
   open: number;
-  /** Another model handed over and drawn in the same viewer. */
+  /** The same model added again to the same viewer, until it is drawn. */
   reopen: number;
   highlight: Timed;
   orbit: Timed;
   pose: Timed;
   reshape: Timed;
-  /** The page's time to ask what is under a point, and how long until it is told. */
+  /** A pick's page time, and the time until its result arrives. */
   pick: { page: number; told: number };
 };
 

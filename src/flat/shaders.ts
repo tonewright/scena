@@ -5,10 +5,10 @@ const SHEET = `${HEAD}
 uniform highp sampler2D sheet;
 uniform highp sampler2D made;
 uniform highp sampler2D painted;
-// Which level is painted, or -1.
+// The painted level, or -1.
 uniform int painted_level;
 uniform vec2 size;
-// The largest level read of the file's, how many it has, the largest made, and how many there are in all.
+// The largest file level read so far, the file's level count, the largest generated level, and the full level count.
 uniform ivec4 levels;
 uniform int srgb;
 uniform int swapped;
@@ -22,7 +22,8 @@ int largest() {
   return min(levels.x < levels.y ? levels.x : levels.w, levels.z);
 }
 
-// The level drawn where this one is asked for: between the file's and those made, what was not read yet is passed over.
+// The level to draw for a requested one. Levels between the file and the generated ones that are not read yet are
+// skipped.
 int held(int level) {
   int l = clamp(level, largest(), levels.w - 1);
   if (l < levels.y || l >= levels.z) return l;
@@ -54,7 +55,7 @@ vec4 sampled(vec2 uv, float level) {
   return ordered(textureLod(sheet, uv, max(l - float(levels.x), 0.0)));
 }`;
 
-/** Where a pixel of the canvas is on the sheet, in texels of its largest level, Y down. */
+/** A canvas pixel's position on the sheet, in texels of its largest level, Y down. */
 export const PLACE = `
 uniform vec2 canvas;
 uniform vec2 centre;
@@ -68,7 +69,7 @@ vec2 place() {
   return centre + (pixel() - canvas * 0.5) * scale;
 }`;
 
-/** The sheet as the look asks. */
+/** The sheet as `Look` asks for it. */
 export const SHOW = `${SHEET}
 ${PLACE}
 uniform int level;
@@ -103,7 +104,7 @@ void main() {
   shown = vec4(colour, 1.0);
 }`;
 
-/** One texel of it, as its file stores it. */
+/** One texel, as its file stores it. */
 export const PROBE = `${SHEET}
 uniform vec2 at;
 uniform int level;

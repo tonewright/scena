@@ -1,4 +1,4 @@
-/** Scena draws textured models from any game or tool in a canvas, each part in any look. Begin with `Viewer`. */
+/** Draws textured models from any game or tool on a canvas, each part with its own shading. Start with `Viewer`. */
 export { Viewer, type Missing, type Options, type Picture, type Ray, type Stood, type View } from "./viewer/viewer.ts";
 
 export { layer, layered, MOST_TEXTURES, shading, type Coverage, type Facts, type Kind, type Kinds, type Layer, type LayerRecipe, type Material, type Recipe, type Shading, type Values, type Worn } from "./contract/shading.ts";

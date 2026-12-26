@@ -1,7 +1,7 @@
 import { css, GLTF, layer, layered, orbit, plain, shading, STUDIO, type Box, type Draw, type Frame, type Mesh, type Viewer } from "../../src/index.ts";
 import { knot, sphere, square, texels } from "../shapes.ts";
 
-/** Hands a scene to a viewer and answers the frame to draw, on a canvas of `size` CSS pixels. */
+/** Adds a scene to a viewer and returns the frame to draw, on a canvas of `size` CSS pixels. */
 export type Scene = (viewer: Viewer, size: { width: number; height: number }) => Frame;
 
 const red = css("#d8483f");
@@ -64,7 +64,10 @@ vec3 outline(Surface s, vec3 line) {
 }`,
 });
 
-/** Wets what the look says is worn, thins toward the top, and shares a name for everything with `rime`. */
+/**
+ * Adds a highlight where the shading sets `worn`, and thins toward the top. Uses the same names as `rime`, to test that
+ * they do not clash.
+ */
 const film = layer({
   name: "film",
   values: { much: "float" },
@@ -164,7 +167,7 @@ export const SCENES: Readonly<Record<string, Scene>> = {
     viewer.texture("bump", { format: "rgba8", width: 64, height: 64, srgb: false, data: bump, wrap: "repeat" });
     const wide = (mesh: Mesh): Mesh => ({ ...mesh, uvs: mesh.uvs?.map((n) => n * 2) });
     const card = wide(square(1.6, [0, 0, 0], true));
-    // The same card in the numbers other tools would keep it in: each must look like the first.
+    // The same card in the spaces other tools use. Each must look like the first.
     const kept = (to: (x: number, y: number, z: number) => [number, number, number], space: Mesh["space"], hand: number): Mesh => {
       const turned = (from: ArrayLike<number>, each: number) => Array.from({ length: from.length / each }, (_, v) => to(from[v * each], from[v * each + 1], from[v * each + 2]));
       return {

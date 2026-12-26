@@ -7,7 +7,7 @@ import type { Pass } from "./pass.ts";
 import { drawEach, type Item, type Stage } from "./stage.ts";
 import type { Surfaces } from "./surface.ts";
 
-// The least a line may be, in the drawing buffer's pixels: thinner, it reads as dashes.
+// The thinnest a line may be, in the drawing buffer's pixels. A thinner one looks dashed.
 const HAIRLINE = 1;
 
 const FRAGMENT = `${HEAD}
@@ -20,7 +20,10 @@ void main() {
   drawn = vec4(scena_line.rgb, scena_share(scena_covered(scena_uv) * scena_line.a));
 }`;
 
-/** The line round each draw: its own triangles again, pushed out along the way they face, behind the shape, in the colour its shading gives it or the frame's. */
+/**
+ * Draws the line around each draw: the same triangles pushed out along their normals, behind the surface, in the colour
+ * from the shading or the frame.
+ */
 export class Outlines implements Pass {
   readonly programs: readonly Program[];
   private readonly program: Program;

@@ -1,113 +1,113 @@
 # Writing a shading
 
-**Status:** built, 2026-12-25. How a look is written: what it declares, what its GLSL is handed, and what goes wrong.
+**Status:** built, 2026-12-26. How to write a shading: what it declares, what its GLSL can read, and common problems.
 
-A shading is made by `shading({ … })` and held by `viewer.shading(it)`. A material wears it by name, made with
-`it.material({ … })`, whose textures and values are checked as you type.
+Make a shading with `shading({ … })` and add it with `viewer.shading(it)`. Make its materials with `it.material({ … })`;
+TypeScript checks their textures and values.
 
-| It declares | As | Its GLSL reads |
+| Field | Type | In GLSL |
 | :--- | :--- | :--- |
-| `textures` | names, 11 at most | a `sampler2D` of that name, and `has_<name>`, false where a material leaves it out |
-| `values` | `float`, `int`, `vec2` to `vec4`, `ivec2` to `ivec4`, `mat4`, or a row of one: `"vec4[8]"` | `material.<name>`, zero where a material leaves it out |
-| `scene` | the same, set once for every draw by `Frame.scene`, with `it.lit({ … })` | `scene.<name>` |
-| `facts` | a kind each, never a row | `facts.<name>`, zero until `surface` sets it |
-| `until` | another shading's name | that one is worn while this one compiles; without it the frame waits |
+| `textures` | up to 11 names | a `sampler2D` of that name, and `has_<name>`, false if the material does not set it |
+| `values` | `float`, `int`, `vec2` to `vec4`, `ivec2` to `ivec4`, `mat4`, or an array of one: `"vec4[8]"` | `material.<name>`, zero if the material does not set it |
+| `scene` | the same types, set for the whole frame: `scene: { toon: toon.lit({ … }) }` | `scene.<name>` |
+| `facts` | one type each, no arrays | `facts.<name>`, zero until `surface` sets it |
+| `until` | the name of a shading to use while this one compiles | without it the frame waits |
 
-Names are lowercase letters, digits and `_`. Colours are linear light: `css("#8c3b2a")` makes one.
+Names are lowercase letters, digits and `_`. Colours are linear light; `css("#8c3b2a")` converts one.
 
 ## Its functions
 
 ```glsl
-void surface(inout Surface s, Light l)       // optional: what is there
-vec3 shade(Surface s, Light l)               // how light meets it, answered in linear light
-vec3 outline(Surface s, vec3 line)           // optional: the colour of the line round it
+void surface(inout Surface s, Light l)       // optional: changes the surface before lighting
+vec3 shade(Surface s, Light l)               // returns the lit colour, in linear light
+vec3 outline(Surface s, vec3 line)           // optional: returns the outline's colour
 ```
 
-Scena reads them as one text, `surface` first, so the others may call a function written there. `surface` runs first and
-may change `s`. The highlight a draw's `tint` asks for is laid over `s.colour` between the two,
-and `show: "unlit"` draws `s.colour` alone.
+The three are compiled as one source, `surface` first, so the others can call functions defined there. `surface` runs first
+and may change `s`. A draw's `tint` is then mixed into `s.colour` before `shade` runs. `show: "unlit"` draws `s.colour` as the
+shading's own `surface` leaves it, with the tint but without its layers and without light.
 
-`outline` is for a look whose line differs over one part. Its `line` is the colour the frame or the draw says, and
-`surface` has run before it. A look that writes one costs a second program, and so does one that sets `s.opacity`, as its
-line is thinned with it; the rest share one. The shadow and a pick are of the whole part, whatever `s.opacity` says.
+Write `outline` when the line's colour varies within a part. `line` is the colour set by the frame or the draw, and `surface`
+has already run. A shading compiles a second program for its line if it has an `outline`, or if its `surface` or a layer's
+uses `s.opacity`. Shadows and picking ignore `s.opacity`.
 
-Everything is in the eye's space, right, up and toward the eye, unless it says otherwise.
+Vectors are in camera space (right, up, toward the camera) unless stated otherwise.
 
 | `Surface` | |
 | :--- | :--- |
 | `vec3 colour` | the base colour's texture times the material's `colour` |
-| `float opacity` | the material's; what `surface` leaves is how much of the pixel is there |
-| `vec3 normal` | unit length and turned to the eye |
-| `vec3 facing` | the vertices' normal as it came, neither unit length nor turned |
-| `vec4 tangent` | and its hand |
-| `vec3 eye`, `vec3 toward` | where the pixel is, and the way from it to the eye |
-| `vec3 rest` | where it is in the mesh's own numbers, shape keys applied and no pose |
-| `vec2 uv`, `vec2 uv2`, `vec4 vertex_colour` | as the mesh keeps them; a mesh with no colour is white |
-| `bool front` | whether its front faces the eye |
+| `float opacity` | the material's opacity; the value `surface` leaves sets the coverage |
+| `vec3 normal` | unit length, facing the camera |
+| `vec3 facing` | the interpolated vertex normal, not normalized or flipped |
+| `vec4 tangent` | xyz is the tangent, w its handedness |
+| `vec3 eye`, `vec3 toward` | the pixel's position, and the unit vector from it to the camera |
+| `vec3 rest` | the position in the mesh's own space, with shape keys but without the pose |
+| `vec2 uv`, `vec2 uv2`, `vec4 vertex_colour` | the mesh's values; the colour is white if it has none |
+| `bool front` | true on a front face |
 
 | `Light` | |
 | :--- | :--- |
-| `vec3 key`, `fill`, `back` | the way to each, unit length |
-| `vec3 key_colour`, `fill_colour`, `back_colour` | |
-| `vec3 up` | Scena's up |
-| `vec3 sky`, `ground` | what lights a surface that faces up, and down |
+| `vec3 key`, `fill`, `back` | unit vectors toward each light |
+| `vec3 key_colour`, `fill_colour`, `back_colour` | the lights' colours |
+| `vec3 up` | Scena's up axis |
+| `vec3 sky`, `ground` | light on surfaces facing up and down |
 
 | Function | |
 | :--- | :--- |
-| `float reaches(float ndl)` | how much of the key light arrives, 0 in shadow; `ndl` is the normal toward the key, for the bias |
-| `float closed()` | how closed in the pixel is by what is round it, 0 for open |
-| `vec3 mapped(Surface s, vec3 way)` | the normal for a tangent-space `way`, by the tangents or, without them, by the UVs |
-| `vec3 to_eye(vec3 point)`, `to_eye_direction(vec3 way)` | from the mesh's own numbers |
-| `vec3 srgb_to_linear(vec3)`, `linear_to_srgb(vec3)` | |
+| `float reaches(float ndl)` | how much key light arrives, 0 in shadow. Pass the dot product of the normal and `l.key`; it sets the shadow bias |
+| `float closed()` | ambient occlusion, 0 where open |
+| `vec3 mapped(Surface s, vec3 way)` | the normal for a tangent-space vector, from the tangents, or from the UVs if there are none |
+| `vec3 to_eye(vec3 point)`, `to_eye_direction(vec3 way)` | convert from the mesh's space to camera space |
+| `vec3 srgb_to_linear(vec3)`, `linear_to_srgb(vec3)` | convert a colour |
 
-A frame whose shadings never name `reaches` draws no shadow map, and one whose shadings never name `closed` no occlusion,
-unless its outline draws lines inside the shape, which come of the same pass.
+The shadow map is drawn only if a shading in the frame calls `reaches`, and occlusion only if one calls `closed` or the outline
+has inner lines.
 
-## Layers over a look
+## Layers
 
-A film of oil, snow or a glow lies on any look. `layer({ … })` writes it once, and `layered(look, first, second)` answers
-a shading of its own, named `look+first+second`, to be held and worn like any other. It has one or both of:
+Use a layer for an effect that goes over any shading, such as oil, snow or a glow. `layer({ … })` makes one.
+`layered(look, first, second)` returns a new shading named `look+first+second`, used like any other. A layer has one or both
+of:
 
 ```glsl
-void surface(inout Surface s, Light l)             // what it changes of what is there
-vec3 shade(Surface s, Light l, vec3 under)         // the light over what is under it
+void surface(inout Surface s, Light l)             // changes the surface
+vec3 shade(Surface s, Light l, vec3 under)         // returns the colour, given the colour under it
 ```
 
-The README has one whole. The join's `material` takes the look's own first, then each layer's by the layer's name.
+The README has a full example. `material` takes the shading's own fields first, then each layer's by the layer's name.
 
-- A layer writes `surface`, `shade` or both. Every `surface` runs first, the look's and then each layer's from the
-  undermost, so a look is lit with what the layers left. Then each `shade` is handed what is `under` it.
-- What a layer declares is its own: two layers and a look may each have a texture called `mask`, and a function called
-  `noise`. Its name is letters and digits. A macro of its own that builds the name of a value (`material.name`, with
-  `name` handed in) is not followed.
-- Its frame values go under its own name, whatever it lies on: `scene: { frost: frost.lit({ … }) }`. So a look and a layer
-  in one viewer have names of their own.
-- `facts` are what they share. A look that says `facts.wet` tells every layer that declares `wet` too. A layer over a look
-  that never says it reads zero.
-- Eleven textures is the most for a look and its layers together. The look alone is worn while the join compiles, where
-  that look is held.
+- All `surface` functions run first, the shading's and then each layer's from the bottom up, so `shade` sees every layer's
+  changes. Each layer's `shade` then receives the colour under it as `under`.
+- Layers have separate names: a shading and two layers can each have a texture `mask` and a function `noise`. A layer's own name
+  is lowercase letters and digits. Names built inside a macro (`material.name`, with `name` a macro argument) are not renamed.
+- Set a layer's frame values under the layer's name: `scene: { frost: frost.lit({ … }) }`. Give a shading and a layer in the
+  same viewer different names, because both read `Frame.scene` by name.
+- `facts` are shared. If a shading sets `facts.wet`, every layer that declares `wet` reads it. If the shading does not, the
+  layer reads zero.
+- A shading and its layers can read 11 textures in total. While the combination compiles, the shading alone is used if the
+  viewer has it.
 
-## A normal map
+## Normal maps
 
-Which channels hold what differs by game, so the shading unpacks it:
+Games store normals in different channels, so the shading unpacks them:
 
 ```glsl
 vec2 way = texture(normal, s.uv).xy * 2.0 - 1.0;
 vec3 n = mapped(s, vec3(way, sqrt(max(1.0 - dot(way, way), 0.0))));
 ```
 
-A map made for DirectX has its green the other way: negate `way.y`.
+DirectX normal maps have the green channel inverted: negate `way.y`.
 
-## When it does not work
+## Common problems
 
-| You see | Because |
+| You see | Cause |
 | :--- | :--- |
-| `The shading toon does not compile. ERROR: shade, line 3: …` | the line is counted in your own text, from the backtick; a layer's is `frost's shade` |
-| `… declares no value glos`, `… no texture rmap` | the material sets what the shading does not declare |
-| `No shading is held as toon` | it was not handed to `viewer.shading` or the viewer's `shadings` |
-| nothing is drawn, and nothing is said | a shading is still compiling: `await viewer.ready()` tells when, or why not. Or nobody handed the mesh over: `viewer.missing(frame)` lists it |
-| the look before stays | the one that replaces it does not compile: the console says why |
-| colours washed out | a texture of numbers was held with `srgb: true`, or a colour with `false` |
-| two materials that should differ look alike | a material was written to after a frame held it: make another object |
+| `The shading toon does not compile. ERROR: shade, line 3: …` | the line number counts from the opening backtick of your GLSL; a layer's errors say `frost's shade` |
+| `… declares no value glos`, `… no texture rmap` | the material sets something the shading does not declare |
+| `The viewer has no shading named toon` | the shading was not passed to `viewer.shading` or to the viewer's `shadings` option |
+| nothing is drawn and there is no error | a shading is still compiling (`await viewer.ready()`), or a mesh was not added (`viewer.missing(frame)` lists it) |
+| the old shading stays | the new one does not compile; the console has the error |
+| washed-out colours | a data texture was added with `srgb: true`, or a colour texture with `srgb: false` |
+| two materials that should differ look alike | a material was changed after use: make a new object |
 
 `npm run play` compiles a shading as you type.

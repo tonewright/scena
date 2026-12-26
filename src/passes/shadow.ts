@@ -19,7 +19,7 @@ void main() {
   if (scena_covered(scena_uv) < 0.5) discard;
 }`;
 
-/** What the key light cannot see past, as a map of depths. */
+/** The key light's shadow map. */
 export class Shadow implements Pass {
   readonly programs: readonly Program[];
   private readonly depth: WebGLTexture;
@@ -47,7 +47,7 @@ export class Shadow implements Pass {
     gl.disable(gl.CULL_FACE);
   }
 
-  /** Put the map where a shading reads it. */
+  /** Bind the shadow map to the unit shadings read it from. */
   bind(): void {
     this.gpu.bind(UNITS.shadow, this.depth);
   }
@@ -59,7 +59,7 @@ export class Shadow implements Pass {
   }
 }
 
-/** The eye's space to a light's own, looking `from` a sphere's far side with all of it in view. */
+/** The matrix from camera space to a light's space, looking along `from` with the whole sphere in view. */
 export function toShadow(centre: Vec3, radius: number, from: Vec3): Mat4 {
   const ahead = unit(scaled(from, -1));
   const right = unit(cross(ahead, Math.abs(ahead[1]) > 0.95 ? [1, 0, 0] : [0, 1, 0]));
@@ -67,7 +67,7 @@ export function toShadow(centre: Vec3, radius: number, from: Vec3): Mat4 {
   const reach = Math.max(radius, 1e-6);
   const at = plus(centre, scaled(ahead, -2 * reach));
   const view = new Float32Array([right[0], up[0], -ahead[0], 0, right[1], up[1], -ahead[1], 0, right[2], up[2], -ahead[2], 0, -dot(right, at), -dot(up, at), dot(ahead, at), 1]);
-  // Flat, from the light to twice the sphere past it.
+  // An orthographic projection, from the light to twice the sphere's radius beyond it.
   const flat = new Float32Array([1 / reach, 0, 0, 0, 0, 1 / reach, 0, 0, 0, 0, -2 / (4 * reach), 0, 0, 0, -1, 1]);
   return multiply(flat, view);
 }

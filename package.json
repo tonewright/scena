@@ -2,7 +2,7 @@
   "name": "@tonewright/scena",
   "private": true,
   "version": "0.1.0",
-  "description": "Draws textured models from any game or tool in a web page, each part in any look",
+  "description": "Draws textured models from any game or tool in a web page, each part with its own shading",
   "license": "GPL-3.0-or-later",
   "author": "stringwright",
   "repository": {

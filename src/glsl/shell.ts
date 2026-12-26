@@ -1,9 +1,9 @@
-/** What the outline's vertices need beside every mesh's. */
+/** What the outline's vertex shader declares beyond a mesh's own inputs. */
 export const SHELL_NEEDS = "uniform vec2 scena_wide;\nuniform int scena_taper;";
 
 /**
- * A mesh pushed out along the way it faces, for the line round it. Not an inverted hull: culling would leave holes in
- * single-sided cards, so the shell is sunk behind the shape instead.
+ * A mesh pushed out along its normals, to draw its outline. This is not an inverted hull: culling would leave holes in
+ * single-sided cards. The pushed-out mesh is moved behind the surface instead.
  */
 export const SHELL = `vec4 clip = scena_projection * vec4(scena_eye, 1.0);
   vec2 way = (scena_projection * vec4(scena_facing, 0.0)).xy;

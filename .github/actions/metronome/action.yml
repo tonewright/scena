@@ -1,12 +1,12 @@
 name: Fetch Metronome
-description: Fetch the pinned private crates the tests use for Cargo.
+description: Fetch Metronome, the private crate the repository's own rules are checked with.
 inputs:
   client-id:
     required: true
-    description: Tonewright Dependencies GitHub App client ID.
+    description: Client ID of the GitHub App that may read Metronome.
   private-key:
     required: true
-    description: Dependency reader private key.
+    description: That app's private key.
 runs:
   using: composite
   steps:
@@ -20,12 +20,12 @@ runs:
         permission-contents: read
     - shell: bash
       env:
-        SISTERS_TOKEN: ${{ steps.reader.outputs.token }}
+        METRONOME_TOKEN: ${{ steps.reader.outputs.token }}
       run: |
         set -euo pipefail
-        header="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$SISTERS_TOKEN" | base64 | tr -d '\n')"
+        header="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$METRONOME_TOKEN" | base64 | tr -d '\n')"
         echo "::add-mask::$header"
-        unset SISTERS_TOKEN
+        unset METRONOME_TOKEN
         export GIT_TERMINAL_PROMPT=0 GIT_CONFIG_COUNT=1
         export GIT_CONFIG_KEY_0=http.https://github.com/tonewright/metronome.extraheader GIT_CONFIG_VALUE_0="$header"
         cargo fetch --locked --manifest-path tools/checks/Cargo.toml

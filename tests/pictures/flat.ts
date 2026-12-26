@@ -10,7 +10,7 @@ const top = texels(SIDE, SIDE, (x, y) => {
   return near < 20 ? [220, 80 + near * 4, 60, 255] : [60, 90 + x, 90 + y, ((x >> 3) + (y >> 3)) % 2 ? 255 : 90];
 });
 
-/** A whole level of `SIDE >> level` texels in one grey, so that which level is drawn shows. */
+/** A whole level of `SIDE >> level` texels in one grey, so that the picture shows which level is drawn. */
 const level = (at: number) => texels(SIDE >> at, SIDE >> at, () => [250 - at * 40, 120, at * 40, 255]);
 
 const joined = (parts: readonly Uint8Array[]) => {
@@ -46,7 +46,7 @@ async function shown(canvas: HTMLCanvasElement, width: number, height: number, l
   return { width, height, data };
 }
 
-/** Draws a sheet flat on `canvas`, by the name of its picture. */
+/** Draws the sheet for the picture of this name on `canvas`. */
 export const FLAT: Readonly<Record<string, (canvas: HTMLCanvasElement, width: number, height: number) => Promise<Picture>>> = {
   "a sheet flat": (canvas, width, height) => shown(canvas, width, height, { centre: [32, 32], scale: 0.5, checker: true }),
   "a sheet from far": (canvas, width, height) => shown(canvas, width, height, { centre: [32, 32], scale: 2 }),

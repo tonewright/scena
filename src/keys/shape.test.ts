@@ -10,27 +10,27 @@ const key = (name: string, vertices: readonly number[], by: number, facing?: num
   name, vertices: Uint32Array.from(vertices), deltas: new Float32Array(vertices.length * 3).fill(by), facing: facing === undefined ? undefined : new Int8Array(vertices.length * 8).fill(facing),
 });
 
-/** The rest with every run laid over it, as the GPU holds it. */
+/** The rest positions with every range written over them, as the GPU has them. */
 function worn(shape: Shape, weights: Record<string, number>, onto: Float32Array = rest.slice()): Float32Array {
   for (const { first, positions } of shape.at(new Map(Object.entries(weights)))) onto.set(positions, first * 3);
   return onto;
 }
 
 describe("shape keys", () => {
-  it("add up over the rest, and leave it as it was at no weight", () => {
+  it("add up over the rest positions, and change nothing at weight 0", () => {
     const shape = new Shape(rest, faces, [key("a", [1, 2, 3], 1), key("b", [3, 4], 10)]);
     const held = worn(shape, { a: 0.5, b: 2 });
     expect([1, 3, 4, 5].map((v) => held[v * 3] - rest[v * 3])).toEqual([0.5, 20.5, 20, 0]);
     expect(worn(shape, {}, held)).toEqual(rest);
   });
 
-  it("are laid over a caller's own positions as the GPU has them", () => {
+  it("give a caller the positions the GPU has", () => {
     const keys = [key("a", [1, 2, 3], 1), key("b", [4, 3], 10)];
     const weights = { a: 0.5, b: 2 };
     expect(reshaped(rest, keys, new Map(Object.entries(weights)))).toEqual(worn(new Shape(rest, faces, keys), weights));
   });
 
-  it("send only the vertices a changed weight reaches", () => {
+  it("upload only the vertices a changed weight moves", () => {
     const shape = new Shape(rest, faces, [key("low", [0, 1], 1), key("high", [5000, 5001], 1), key("split", [10, 4000], 1)]);
     const sent = (weights: Record<string, number>) => shape.at(new Map(Object.entries(weights))).map(({ first, positions }) => [first, positions.length / 3]);
     expect(sent({ low: 1 })).toEqual([[0, 2]]);
@@ -39,14 +39,14 @@ describe("shape keys", () => {
     expect(sent({ low: 1, high: 1, split: 1 })).toEqual([[10, 1], [4000, 1]]);
   });
 
-  it("turn what they move at any weight, and turn it back", () => {
+  it("replace normals at any weight, and restore them at 0", () => {
     const shape = new Shape(rest, faces, [key("a", [1, 2], 1, 9)]);
     const [{ facing }] = shape.at(new Map([["a", 0.1]]));
     expect([[...facing!.normals], [...facing!.tangents]]).toEqual([Array(8).fill(9), Array(8).fill(9)]);
     expect([...shape.at(new Map())[0].facing!.tangents]).toEqual(Array(8).fill(2));
   });
 
-  it("are laid again where one was written again, and only there", () => {
+  it("are applied again where one was overwritten, and only there", () => {
     const long = Array.from({ length: 5000 }, (_, at) => at);
     const shape = new Shape(rest, faces, [key("cloth", long, 0), key("far", [5900], 1)]);
     worn(shape, { cloth: 1, far: 1 });

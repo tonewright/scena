@@ -1,4 +1,4 @@
-/** What was made for a thing a frame names, kept while frames go on naming it: found by which object it is. */
+/** A cache keyed by object identity. An entry is kept as long as frames keep using it. */
 export class Kept<K extends object, V> {
   private readonly held = new Map<K, { value: V; at: number }>();
   private now = 0;
@@ -12,7 +12,7 @@ export class Kept<K extends object, V> {
     return one.value;
   }
 
-  /** A frame is drawn: let go of what it did not name. */
+  /** Call after a frame: removes the entries that frame did not use. */
   sweep(): void {
     for (const [key, one] of this.held) {
       if (one.at === this.now) continue;

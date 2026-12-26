@@ -6,7 +6,7 @@ const pause = (ms: number) => new Promise((then) => setTimeout(then, ms));
 
 const TOO_WIDE = shading({ name: "plain", values: { all: "vec4[4200]" }, shade: "vec3 shade(Surface s, Light l) { return material.all[0].rgb; }" });
 
-/** What a call was refused with. */
+/** The message a call threw. */
 function why(then: () => unknown): string {
   try {
     then();
@@ -16,7 +16,7 @@ function why(then: () => unknown): string {
   }
 }
 
-/** How many numbers of a frame are others in a viewer that has drawn nothing else. */
+/** How many bytes of a frame differ from the same frame in a new viewer. */
 async function apart(viewer: Viewer, frame: Frame): Promise<number> {
   viewer.draw(frame);
   const now = (await viewer.capture())!.data;

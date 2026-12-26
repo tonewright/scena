@@ -24,7 +24,7 @@ let looks: Shading = plain;
 KNOT.hand(viewer);
 const camera = controls(viewer.canvas, whole(KNOT), () => viewer.changed());
 
-/** The box round every part where it stands. */
+/** The box around every part at its transform. */
 function whole({ parts }: Opened): Box {
   return viewer.box(...parts) ?? { min: [-1, -1, -1], max: [1, 1, 1] };
 }
@@ -93,7 +93,7 @@ for (const kind of ["dragover", "dragleave", "drop"] as const) {
 }
 for (const input of document.querySelectorAll("fieldset input, #gloss")) input.addEventListener("input", () => viewer.changed());
 
-// The models a person keeps in `local/`, which the dev server lists.
+// Models in `local/`, which the dev server lists.
 const kept = await fetch("/local/").then((reply) => (reply.ok ? (reply.json() as Promise<string[]>) : []), () => []);
 models.append(...["A knot", ...kept].map((name) => new Option(name)));
 models.addEventListener("change", () => {

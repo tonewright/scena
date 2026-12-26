@@ -10,12 +10,12 @@ const QUALIFIERS = new Set(["const", "highp", "mediump", "lowp", "flat", "smooth
 const NAMED = /^[A-Za-z_]/;
 
 /**
- * A layer's text as it stands beside a look's and other layers' in one shader: whatever it declares outside its
- * functions, and what it reads as its own, is named within it. Its lines stay where they were.
+ * A layer's text, renamed for use in one shader with the shading and other layers. Every name it declares outside its
+ * functions, and its textures and values, get the layer's prefix. Line numbers do not change.
  */
 export function textWithin(layer: Layer, text: string): string {
   const own = new Set(["surface", "shade", ...layer.textures.flatMap((one) => [one, `has_${one}`])]);
-  // Of all its texts, as its shade may call what is written with its surface.
+  // Collected from both of its texts, because `shade` may call what is written with `surface`.
   for (const one of [layer.surface, layer.shade]) for (const name of declared(one ?? "")) own.add(name);
   const read: Readonly<Record<string, object>> = { material: layer.values, scene: layer.scene };
 
@@ -33,12 +33,12 @@ export function textWithin(layer: Layer, text: string): string {
   return out + text.slice(from);
 }
 
-/** The macros `text` defines, which would go on being read in what follows it. */
+/** The macros `text` defines, which would otherwise stay defined in the text after it. */
 export function macrosOf(text: string): readonly string[] {
   return [...blanked(text, COMMENTS).matchAll(MACROS)].map(([, name]) => name);
 }
 
-/** Every name `text` gives outside its functions, its macros' among them. */
+/** Every name `text` declares outside its functions, macros included. */
 function declared(text: string): readonly string[] {
   const tokens = tokensOf(blanked(blanked(text, COMMENTS), DIRECTIVES));
   const names = [...macrosOf(text)];
@@ -74,7 +74,7 @@ function declared(text: string): readonly string[] {
   return names;
 }
 
-/** Where the first of `ends` is from `i` on, outside every bracket opened since. */
+/** The index of the first of `ends` from `i` on that is not inside brackets. */
 function past(tokens: readonly Token[], i: number, ...ends: readonly string[]): number {
   for (let depth = 0; i < tokens.length; i++) {
     const { text } = tokens[i];
@@ -85,7 +85,7 @@ function past(tokens: readonly Token[], i: number, ...ends: readonly string[]): 
   return i;
 }
 
-/** Where the names of structs' members stand: they are read behind a dot, where no name is changed. */
+/** The positions of struct member names. They are read after a dot, where names are not changed. */
 function membersOf(tokens: readonly Token[]): ReadonlySet<number> {
   const members = new Set<number>();
   tokens.forEach(({ text }, i) => {

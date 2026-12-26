@@ -1,24 +1,24 @@
 import { ScenaError } from "../contract/error.ts";
 import type { Key, KeyRun } from "../contract/mesh.ts";
 
-/** How a mesh faces: its normals and its tangents, four signed bytes a vertex each. */
+/** A mesh's normals and tangents, four signed bytes per vertex each. */
 export type Facing = { readonly normals: Int8Array; readonly tangents: Int8Array };
 
-/** A run of vertices to send again, from `first`, and how they face where a key turns them. */
+/** A range of vertices to upload, starting at `first`, with normals and tangents if a key changes them. */
 export type Laid = { readonly first: number; readonly positions: Float32Array; readonly facing?: Facing };
 
 type Range = { first: number; end: number };
 type Run = Range & { from: number; to: number };
-/** A stretch of vertices no key reaches out of, and the runs that move it, in the keys' order. */
+/** A range of vertices that no key crosses the edge of, and the key ranges that move it, in key order. */
 type Stretch = Range & { readonly positions: Float32Array; readonly runs: Placed[] };
 type Placed = Run & { readonly key: Key; readonly order: number; weight: number; changed: boolean };
 
-// A run is an upload of its own: worth one to leave out this many vertices, 12 KB of them.
+// Each range is a separate upload, which is worth it to skip at least this many vertices (12 KB).
 const APART = 1024;
-// No run is longer, so that writing part of a long key leaves the rest of it.
+// The longest range. A partial write to a long key then updates only part of it.
 const LONGEST = 8192;
 
-/** `positions` with each of `keys` added at its weight: where a mesh's vertices lie once a frame's `morphs` have moved them. */
+/** `positions` with `keys` applied at their weights, as a frame's `morphs` would apply them. */
 export function reshaped(positions: Float32Array, keys: readonly Key[], weights: ReadonlyMap<string, number>): Float32Array {
   const out = positions.slice();
   for (const key of keys) {
@@ -28,19 +28,19 @@ export function reshaped(positions: Float32Array, keys: readonly Key[], weights:
   return out;
 }
 
-/** A mesh's shape keys over its rest positions, laid again only where a weight or a key's own moves changed. */
+/** A mesh's shape keys over its rest positions. Only the parts whose weights or deltas changed are computed again. */
 export class Shape {
   private readonly keys: readonly Key[];
   private readonly stretches: Stretch[];
 
-  /** Copies the keys, as they are written again here; `rest` and `faces` stay as they are. */
+  /** Copies the keys, because `write` changes them. `rest` and `faces` are not changed. */
   constructor(private readonly rest: Float32Array, private readonly faces: Facing, keys: readonly Key[]) {
     this.keys = keys.map(({ name, vertices, deltas, facing }) => ({ name, vertices: vertices.slice(), deltas: deltas.slice(), facing: facing?.slice() }));
     const moving = this.keys.flatMap((key, order) => (key.vertices.length > 0 ? runsOf(key.vertices).map((run) => ({ key, order, weight: 0, changed: false, ...run })) : []));
     this.stretches = joined(moving).map(({ first, end, of }) => ({ first, end, positions: new Float32Array((end - first) * 3), runs: of.sort((a, b) => a.order - b.order) }));
   }
 
-  /** What to send for `weights`, every key added at its weight over the rest; nothing where nothing moved. */
+  /** What to upload for `weights`, with every key applied. Empty if nothing changed. */
   at(weights: ReadonlyMap<string, number>): Laid[] {
     return this.stretches.flatMap((stretch) => {
       let some = false;
@@ -54,7 +54,7 @@ export class Shape {
     });
   }
 
-  /** Write a run of the key `name` again: the next ask lays what it reaches. */
+  /** Overwrite a range of the key `name`. The next `at` computes the vertices it moves. */
   write(name: string, { from, deltas, facing }: KeyRun): void {
     const named = this.keys.filter((key) => key.name === name);
     if (named.length !== 1) throw new ScenaError(`${named.length === 0 ? "No key is" : "Several keys are"} named ${name}.`);
@@ -74,11 +74,14 @@ export class Shape {
     return of.some((run) => run.key.facing) ? { first, positions, facing: this.facing(reaching, first, end) } : { first, positions };
   }
 
-  /** Where the last key to turn each vertex turns it: from the last back, so that none is written twice. */
+  /**
+   * The normals and tangents of the last key that sets them for each vertex. Goes from the last key back, so that no
+   * vertex is written twice.
+   */
   private facing(runs: readonly Placed[], first: number, end: number): Facing {
     const normals = this.faces.normals.slice(first * 4, end * 4);
     const tangents = this.faces.tangents.slice(first * 4, end * 4);
-    // Four bytes as one number, as each vertex's are written whole.
+    // Written as one 32-bit number, because a vertex's four bytes always change together.
     const [facingNormal, facingTangent] = [wide(normals), wide(tangents)];
     const turned = new Uint8Array(end - first);
     for (let at = runs.length - 1; at >= 0; at--) {
@@ -97,7 +100,7 @@ export class Shape {
   }
 }
 
-/** The same bytes four at a time; they begin a buffer of their own. */
+/** The same bytes as 32-bit numbers. The array must start its own buffer. */
 function wide({ buffer, byteOffset, length }: Int8Array): Int32Array {
   return new Int32Array(buffer, byteOffset, length >> 2);
 }

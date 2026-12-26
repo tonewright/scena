@@ -9,7 +9,7 @@ import { around, centreOf, radiusOf, type Box } from "../math/box.ts";
 import { apply, mirrors, multiply, normalsOf, type Mat4 } from "../math/matrix.ts";
 import type { Vec3 } from "../math/vector.ts";
 
-/** One draw of a frame, worked out once for every pass. */
+/** One draw of a frame, resolved once for every pass. */
 export type Item = {
   readonly draw: Draw;
   readonly geometry: Geometry;
@@ -18,11 +18,11 @@ export type Item = {
   readonly placed: Placed;
 };
 
-/** Where a mesh stands before the eye: one object for every draw of it that stands alike. */
+/** A mesh's transform to camera space. Draws with the same transform share one object. */
 type Placed = {
   readonly eyes: Mat4;
   readonly turn: Float32Array;
-  /** -1 where the way to the eye mirrors the mesh. */
+  /** -1 if the transform to camera space mirrors the mesh. */
   readonly hand: number;
   readonly front: number;
 };
@@ -35,17 +35,17 @@ export type Stage = {
   readonly width: number;
   readonly height: number;
   readonly scale: number;
-  /** The sphere around all that is drawn, in the eye's space. */
+  /** The sphere around everything drawn, in camera space. */
   readonly centre: Vec3;
   readonly radius: number;
-  /** The box around it in Scena's space; null where nothing is drawn. */
+  /** The box around it in Scena's space; null if nothing is drawn. */
   readonly box: Box | null;
 };
 
-/** Stand every mesh `frame` draws, and work out its draws; one whose mesh is not held is left out. */
+/** Pose every mesh `frame` draws and resolve its draws. A draw whose mesh does not exist is skipped. */
 export function stage(gl: WebGL2RenderingContext, frame: Frame, meshes: ReadonlyMap<string, Geometry>, size: { width: number; height: number; scale: number }): Stage {
   const { view } = frame.camera;
-  // By the space a mesh keeps and the place it is put, so that all that stand alike share one.
+  // Keyed by the mesh's space and the draw's transform, so that equal ones share an object.
   const stood = new Map<Mat4, Map<Mat4 | undefined, { eyes: Mat4; turn: Float32Array; hand: number; ccw: Placed; cw: Placed }>>();
   const boxed = new Map<Geometry, Set<Mat4 | undefined>>();
   const boxes: Box[] = [];
@@ -82,7 +82,10 @@ export function stage(gl: WebGL2RenderingContext, frame: Frame, meshes: Readonly
   return { frame, items, ...size, centre: [x, y, z], radius: box ? radiusOf(box) : 0, box };
 }
 
-/** Draw `items` with `program`, each where it stands with its coverage bound; `more` sets the rest, and what else it wears. */
+/**
+ * Draw `items` with `program`, setting the transform and coverage of each. `more` sets the rest and returns the extra
+ * bits of `scena_worn`.
+ */
 export function drawEach(gpu: Gpu, textures: Textures, program: Program, items: Iterable<Item>, more?: (item: Item) => number): void {
   gpu.use(program);
   let stood: Placed | null = null;

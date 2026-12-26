@@ -16,7 +16,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("draws once a frame however often it is asked, a step's own ask among them", () => {
+it("draws once per frame however often it is asked, by a step too", () => {
   const drawn: number[] = [];
   const loop = new Loop((now) => drawn.push(now));
   loop.ask();
@@ -36,7 +36,7 @@ it("draws once a frame however often it is asked, a step's own ask among them", 
   expect(drawn).toEqual([1, 3, 5]);
 });
 
-it("draws nothing once it is stopped, and is asked again after a step that failed", () => {
+it("draws nothing once it is stopped, and can be asked again after a step that threw", () => {
   let drawn = 0;
   const loop = new Loop(() => drawn++);
   loop.every(50, () => {

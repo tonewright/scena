@@ -8,7 +8,7 @@ const ALONG: Record<Axis, Vec3> = { "+x": [1, 0, 0], "-x": [-1, 0, 0], "+y": [0,
 
 const known = new Map<string, Mat4>();
 
-/** What turns a mesh's numbers into Scena's space, Z up, facing +Y, right-handed: one matrix for all that keep alike. */
+/** The matrix from a mesh's space to Scena's: Z up, facing +Y, right-handed. The same object for equal spaces. */
 export function standing(space: Space): Mat4 {
   const alike = `${space.up} ${space.facing} ${space.hand}`;
   let stands = known.get(alike);
@@ -23,7 +23,7 @@ function turned(space: Space): Mat4 {
   return new Float32Array([side[0], facing[0], up[0], 0, side[1], facing[1], up[1], 0, side[2], facing[2], up[2], 0, 0, 0, 0, 1]);
 }
 
-/** A box of a mesh's own numbers as Scena stands it, for a camera to frame before the mesh is held, or a part of one. */
+/** A box in a mesh's space converted to Scena's space, so a camera can frame it before the mesh is added. */
 export function stood(space: Space, box: Box): Box {
   return moved(standing(space), box);
 }

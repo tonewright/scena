@@ -1,7 +1,7 @@
 import type { Light } from "../contract/frame.ts";
 import { shading } from "../contract/shading.ts";
 
-/** A soft three-light studio: a warm key from the upper right, a cool fill, and a rim behind. */
+/** Studio lighting: a warm key light from the upper right, a cool fill and a back light. */
 export const STUDIO: Light = {
   key: { to: [0.55, 0.6, 0.6], colour: [1.05, 1, 0.94] },
   fill: { to: [-0.7, 0.1, 0.5], colour: [0.2, 0.24, 0.32] },
@@ -11,8 +11,8 @@ export const STUDIO: Light = {
 };
 
 /**
- * Colour, a normal map and a highlight, by the frame's light alone. `gloss` runs from 0, dull, to 1, wet; `normal` is
- * a tangent-space normal map as glTF keeps it, its red and green the two sides.
+ * A basic shading: colour, normal map and highlight. `gloss` runs from 0 (matte) to 1 (glossy). `normal` is a
+ * tangent-space normal map, as in glTF.
  */
 export const plain = shading({
   name: "plain",

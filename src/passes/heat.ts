@@ -20,7 +20,7 @@ void main() {
   drawn = mix(low, high, clamp((heat - ends.x) / max(ends.y - ends.x, 1e-6), 0.0, 1.0));
 }`;
 
-/** A value a vertex, laid on the surface it belongs to. */
+/** Draws a value per vertex on the surface of its mesh. */
 export class Heats implements Pass {
   readonly programs: readonly Program[];
   private readonly program: Program;
@@ -43,7 +43,7 @@ export class Heats implements Pass {
     for (const heat of frame.over ?? []) {
       const geometry = meshes.get(heat.mesh);
       if (heat.kind !== "heat" || !geometry) continue;
-      if (heat.values.length !== geometry.vertices) throw new ScenaError(`The mesh ${heat.mesh} has ${geometry.vertices} vertices, and ${heat.values.length} values were laid on it.`);
+      if (heat.values.length !== geometry.vertices) throw new ScenaError(`The mesh ${heat.mesh} has ${geometry.vertices} vertices, and ${heat.values.length} heat map values were given.`);
       const buffer = this.held.get(heat.values);
       geometry.bind();
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
@@ -53,7 +53,7 @@ export class Heats implements Pass {
       gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
       gl.depthFunc(gl.LEQUAL);
       gl.depthMask(false);
-      // The very surface already drawn: pulled a hair nearer, so the two never fight.
+      // This is the same surface that was already drawn, so it is moved slightly nearer to avoid z-fighting.
       gl.enable(gl.POLYGON_OFFSET_FILL);
       gl.polygonOffset(-1, -1);
       this.gpu.use(this.program);

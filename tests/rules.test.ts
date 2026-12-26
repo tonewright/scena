@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
-/** The folders of `src`, each with those it may import from; what `docs/DESIGN.md` draws. */
+/** The folders of `src`, each with those it may import from. `docs/DESIGN.md` describes them. */
 const LAYERS: Readonly<Record<string, readonly string[]>> = {
   math: [],
   colour: ["math"],
@@ -21,7 +21,7 @@ const LAYERS: Readonly<Record<string, readonly string[]>> = {
   wire: ["math", "contract", "viewer"],
 };
 
-/** Words of the tools and games Scena came from or draws: it is written for none of them. */
+/** Names of games and modding tools. Scena is not written for any of them, so its code must not mention them. */
 const UNSAID = /overtone|timbre|wwmi|xxmi|kuro|wuthering|zenless/i;
 const VAGUE = /(^|\/)(util|utils|common|helpers?|misc|shared)(\/|\.)/;
 
@@ -35,7 +35,7 @@ function within(folder: string): string[] {
 const lines = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, "").split("\n").filter((line) => line.trim() !== "" && !/^\s*\/\//.test(line)).length;
 
 describe("the source", () => {
-  it("imports only from the layers under it", () => {
+  it("imports only from the layers it may", () => {
     const wrong = files.filter(({ at }) => at.startsWith("src/") && !at.endsWith(".test.ts")).flatMap(({ at, path, text }) => {
       const from = at.split("/")[1];
       if (from === "index.ts") return [];

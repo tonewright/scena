@@ -1,6 +1,9 @@
 import { open } from "../tests/browser.ts";
 
-/** `npm run bench`: three runs on this machine's GPU, and the last of them told, once shaders are cached and code is warm. */
+/**
+ * `npm run bench`: three runs on this machine's GPU. The table is from the last, when shaders are cached and the code
+ * is warm.
+ */
 const { page, said, close } = await open("bench", "measure", true);
 await page.setViewportSize({ width: 1785, height: 1137 });
 const runs = [];

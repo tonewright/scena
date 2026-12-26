@@ -8,7 +8,7 @@ import { multiply } from "../math/matrix.ts";
 import type { Pass } from "./pass.ts";
 import type { Stage } from "./stage.ts";
 
-/** Words an instance: its two ends, its colour, its width, and what it is: a line, a dashed one, a dot or a ring. */
+/** Words per instance: its two ends, its colour, its width, and its kind: a line, a dashed line, a dot or a ring. */
 const WORDS = 9;
 
 const VERTEX = `${HEAD}${VIEW}
@@ -58,7 +58,7 @@ void main() {
   drawn = vec4(tinted.rgb * tinted.a, tinted.a);
 }`;
 
-/** Lines and dots over the finished picture, a quad each, never hidden by a mesh. */
+/** Draws lines and dots over the finished picture, one quad each, never hidden by a mesh. */
 export class LineSets implements Pass {
   readonly programs: readonly Program[];
   private readonly program: Program;

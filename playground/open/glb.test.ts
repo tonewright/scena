@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { glb } from "./glb.ts";
 
-/** A file of one triangle, its corners and normals side by side, hung under two nodes. */
+/** A file with one triangle, positions and normals interleaved, under two nested nodes. */
 function file(more: object = {}): ArrayBuffer {
   const binary = new ArrayBuffer(3 * 16 + 8);
   const view = new DataView(binary);
@@ -38,7 +38,7 @@ function file(more: object = {}): ArrayBuffer {
 }
 
 describe("a .glb file", () => {
-  it("is its triangles, each where its nodes put it, in its own colour", async () => {
+  it("opens as its triangles, placed by its nodes, in their colours", async () => {
     const { meshes, parts, hand } = await glb(file());
     expect(meshes).toEqual(["0.0"]);
     expect(parts).toMatchObject([{ mesh: "0.0", colour: [0.5, 0.25, 1], coverage: "cutout" }]);
@@ -48,7 +48,7 @@ describe("a .glb file", () => {
     expect(held["0.0"]).toMatchObject({ positions: new Float32Array([0, 0, 0, 1, 0, 0, 0, 2, 0]), indices: new Uint32Array([0, 1, 2]), normals: new Int8Array([0, 0, 127, 0, 0, 0, 127, 0, 0, 0, 127, 0]) });
   });
 
-  it("is refused in words where it is another file, or needs what is not read", async () => {
+  it("is refused with a message if it is another kind of file or needs an unsupported feature", async () => {
     await expect(async () => glb(new ArrayBuffer(64))).rejects.toThrow("no .glb file");
     await expect(async () => glb(file({ extensionsRequired: ["KHR_draco_mesh_compression"] }))).rejects.toThrow("KHR_draco_mesh_compression");
   });

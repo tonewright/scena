@@ -6,7 +6,7 @@ import { macrosOf, textWithin } from "./within.ts";
 /** The words of a material's block before its shading's own values: colour and opacity. */
 export const MATERIAL_HEAD = 4;
 
-/** What a shading is handed, as its GLSL reads it. */
+/** The types and functions a shading can use. */
 const GIVEN = `
 struct Surface {
   vec3 colour;
@@ -66,7 +66,7 @@ vec3 mapped(Surface s, vec3 way) {
   vec3 tangent = s.tangent.xyz - s.normal * dot(s.normal, s.tangent.xyz);
   if (dot(tangent, tangent) > 1e-10) {
     tangent = normalize(tangent);
-    // A back face's normal was turned to the eye, and the hand of its frame with it.
+    // The normal of a back face was flipped, so the handedness of its tangent frame flips too.
     float hand = (s.tangent.w < 0.0 ? -1.0 : 1.0) * (s.front ? 1.0 : -1.0);
     return normalize(tangent * way.x + cross(s.normal, tangent) * hand * way.y + s.normal * way.z);
   }
@@ -79,7 +79,7 @@ vec3 mapped(Surface s, vec3 way) {
   return normalize((t * way.x + d * way.y) * inversesqrt(most) + s.normal * way.z);
 }`;
 
-/** What both programs of a shading begin with: the pixel, as its functions and its layers' leave it. */
+/** The start of both programs of a shading: the pixel after its `surface` and its layers'. */
 const BEGIN = ({ surface, facts, layers }: Shading) => `
   vec4 base = (scena_worn & ${WORN.base}) != 0 ? texture(scena_base, scena_uv) : vec4(1.0);
   float covered = scena_kept(scena_uv);
@@ -145,8 +145,8 @@ function fields(kinds: Kinds): string {
 }
 
 /**
- * Whether the line round `shading` needs a program of its own: it colours it, or one of its functions says how much of a
- * pixel is there, and a line without them would fill what it thinned.
+ * Whether the outline of `shading` needs its own program: if it has an `outline`, or a `surface` that uses `s.opacity`.
+ * The shared outline program would draw a full line where that surface is thinned.
  */
 export function colours({ outline, surface, layers }: Shading): boolean {
   return outline !== null || [surface, ...layers.map((one) => one.surface)].some((text) => /\.\s*opacity\b/.test(text ?? ""));
@@ -154,7 +154,7 @@ export function colours({ outline, surface, layers }: Shading): boolean {
 
 type Text = { readonly name: string; readonly text: string };
 
-/** The texts of a look and those of its layers, in the order a driver numbers them from 1; Scena's own part is 0. */
+/** The GLSL of a shading and of its layers, in the order the compiler numbers them from 1. Scena's own part is 0. */
 function textsOf({ surface, shade, outline, layers }: Shading): { readonly own: readonly Text[]; readonly theirs: readonly Text[] } {
   const written = (parts: Readonly<Record<string, string | null>>) => Object.entries(parts).flatMap(([name, text]) => (text === null ? [] : [{ name, text }]));
   return {
@@ -163,18 +163,21 @@ function textsOf({ surface, shade, outline, layers }: Shading): { readonly own: 
   };
 }
 
-/** What a driver's complaint may name, by the number it gives each source; each counts its own lines. */
+/** The names for the source numbers in a compiler message. Each source counts its own lines. */
 export function sourcesOf(shading: Shading): readonly string[] {
   const { own, theirs } = textsOf(shading);
   return ["Scena's own part", ...[...own, ...theirs].map(({ name }) => name)];
 }
 
-/** Every value and scene value of a shading, its layers' within them. */
+/** Every value and scene value of a shading, its layers' included. */
 export function kindsOf(shading: Shading, which: "values" | "scene"): Kinds {
   return Object.assign({}, shading[which], ...shading.layers.map((one) => Object.fromEntries(Object.entries(one[which]).map(([name, kind]) => [within(one, name), kind]))));
 }
 
-/** The fragment shader of the surface pass, or of the outline, for `shading`: its functions and its layers', between what they declare and `main`. */
+/**
+ * The fragment shader of the surface pass, or of the outline, for `shading`: declarations, its functions and its
+ * layers', then `main`.
+ */
 export function fragmentOf(shading: Shading, pass: "surface" | "outline" = "surface"): string {
   const { textures, facts } = shading;
   const { own, theirs } = textsOf(shading);

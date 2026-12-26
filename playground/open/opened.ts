@@ -1,6 +1,6 @@
 import type { Coverage, Mat4, Vec3, Viewer } from "../../src/index.ts";
 
-/** A run of a held mesh and what it wears, whatever shading it is worn in. */
+/** A range of a mesh's triangles and its material, whichever shading draws it. */
 export type Part = {
   readonly mesh: string;
   readonly first?: number;
@@ -12,7 +12,7 @@ export type Part = {
   readonly coverage?: Coverage;
 };
 
-/** A model a file held: how to hand it to a viewer, and its parts. */
+/** An opened model: a function that adds it to a viewer, and its parts. */
 export type Opened = {
   readonly meshes: readonly string[];
   readonly textures: readonly string[];
@@ -20,5 +20,5 @@ export type Opened = {
   hand(viewer: Viewer): void;
 };
 
-/** Reads one kind of file. */
+/** Opens one kind of file. */
 export type Opener = (bytes: ArrayBuffer) => Opened | Promise<Opened>;

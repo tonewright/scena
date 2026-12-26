@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Writes what a page draws as one payload: meshes, their shape keys and textures, each by the name a Scena viewer
-//! holds it by. Every array is lent until the payload is written, so it is copied once, to where it is sent from.
+//! Writes meshes, shape keys and textures into one payload for a Scena viewer, each under the name the viewer uses.
+//! Arrays are borrowed until the payload is written, so each is copied once.
 //!
 //! ```
 //! use scena_wire::{Mesh, Payload, Space};
@@ -26,42 +26,42 @@ pub use mesh::{Axis, Key, Mesh, Skin, Space};
 pub use payload::{Payload, VERSION};
 pub use texture::{Channel, Format, Texture};
 
-/// Why a payload cannot hold what it was handed.
+/// Why a payload was refused.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
-    /// An array has another length than what it goes with.
+    /// An array has the wrong length.
     #[error("{name}: {found} {what}, where {wanted} are needed")]
     Uneven {
-        /// The mesh, key or texture it is of.
+        /// The mesh, key or texture it belongs to.
         name: String,
-        /// What the array holds.
+        /// What the array contains.
         what: &'static str,
-        /// How many it holds.
+        /// How many it has.
         found: usize,
-        /// How many it should.
+        /// How many it needs.
         wanted: usize,
     },
-    /// A triangle or a key names a vertex the mesh does not have.
+    /// A triangle or shape key refers to a vertex the mesh does not have.
     #[error("{name}: vertex {vertex} of {count}")]
     Vertex {
         /// The mesh.
         name: String,
-        /// The vertex named.
+        /// The vertex it refers to.
         vertex: u32,
-        /// How many there are.
+        /// How many the mesh has.
         count: usize,
     },
-    /// Two meshes or two textures of one name.
+    /// Two meshes or two textures have the same name.
     #[error("{0} is in the payload already")]
     Twice(String),
-    /// A texture of no size, drawn larger than it is, or with levels its size does not have.
+    /// A texture of size zero, drawn larger than it is, or with more levels than its size allows.
     #[error("{0} has no such size or levels")]
     Size(String),
-    /// A caller's tag that does not begin with `x`, as Scena may come to use it.
-    #[error("the tag {0:?} does not begin with x")]
+    /// A caller's tag that does not start with `x`; Scena reserves the others.
+    #[error("the tag {0:?} does not start with x")]
     Tag([u8; 4]),
-    /// Past the four gigabytes its places can say, or 65,535 arrays.
-    #[error("a payload holds at most 4 GB, in 65,535 arrays")]
+    /// Over 4 GB, or over 65,535 entries.
+    #[error("a payload holds at most 4 GB, in 65,535 entries")]
     Full,
 }

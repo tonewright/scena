@@ -3,16 +3,16 @@ import type { Gpu } from "../gpu/gpu.ts";
 import { BLOCK_FORMATS, formatsOf, sideOf } from "../gpu/formats.ts";
 import { bytesOf, chainOf, isBlocks, isColour, type Lack, type Sheet } from "./sheet.ts";
 
-/** The memory sheets shown before may keep, for a switch back to them. The one shown stays whatever its size. */
+/** Memory that sheets shown earlier may keep, so switching back is fast. The current sheet is always kept. */
 const KEPT_BYTES = 256 * 1024 * 1024;
 
-/** A run of levels on the GPU, and the largest of them read so far. */
+/** A chain of levels on the GPU, and the largest of them read so far. */
 type Run = { readonly texture: WebGLTexture; base: number };
 
-/** One sheet on the GPU: its file's levels, and those made for a file that has only its largest. */
+/** One sheet on the GPU: its file's levels, and the levels generated for a file that has only its largest. */
 export type Held = { readonly sheet: Sheet; readonly stored: Sheet; readonly decoded: boolean; readonly own: Run; readonly made: Run | null; readonly bytes: number };
 
-/** The sheets held, each with the levels read of it. */
+/** The sheets on the GPU, each with the levels read so far. */
 export class Store {
   private readonly held = new Map<string, Held>();
   private readonly formats: readonly string[];
@@ -23,12 +23,15 @@ export class Store {
     this.most = gpu.gl.getParameter(gpu.gl.MAX_TEXTURE_SIZE) as number;
   }
 
-  /** Whether this GPU has textures as large as `sheet`. */
+  /** Whether this GPU supports textures as large as `sheet`. */
   fits(sheet: Sheet): boolean {
     return Math.max(sheet.width, sheet.height) <= this.most;
   }
 
-  /** The sheet held as `key`, or room for every level of it, none read; the oldest are let go of past the budget. */
+  /**
+   * The sheet named `key`. A new one gets storage for every level, none read yet. The oldest sheets are freed when over
+   * the budget.
+   */
   take(key: string, sheet: Sheet): Held {
     const was = this.held.get(key);
     if (was && isSame(was.sheet, sheet)) {
@@ -50,12 +53,12 @@ export class Store {
     return held;
   }
 
-  /** Write the file's levels from `from` on, laid end to end, as many as `data` holds whole. */
+  /** Write the file's levels starting at `from`, one after another, as many as `data` holds complete. */
   levels({ stored, own }: Held, from: number, data: Uint8Array): void {
     this.write(stored, own, from, stored.levels, 0, data);
   }
 
-  /** Write the levels made for a file with only its largest, from `from` on, as RGBA. */
+  /** Write generated levels starting at `from`, as RGBA, for a file with only its largest. */
   made({ sheet, made }: Held, from: number, data: Uint8Array): void {
     if (made && from >= 1) this.write({ ...sheet, format: "rgba8" }, made, from, chainOf(sheet), 1, data);
   }
@@ -80,7 +83,7 @@ export class Store {
       at += size;
     }
     if (level === from) return;
-    // A hole between what was read and what is read now is never drawn from: only a run that reaches the rest counts.
+    // Levels count as read only if they join those already read, so a gap is never drawn from.
     if (level < run.base) return;
     run.base = Math.min(run.base, from);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_BASE_LEVEL, run.base - first);
@@ -107,7 +110,7 @@ export class Store {
     const { gl } = this.gpu;
     const texture = gl.createTexture();
     this.gpu.edit(texture);
-    // The error read next must be this one's.
+    // Clear earlier errors, so the next one read belongs to this call.
     while (gl.getError() !== gl.NO_ERROR && !gl.isContextLost());
     gl.texStorage2D(gl.TEXTURE_2D, levels, format, width, height);
     if (gl.getError() !== gl.NO_ERROR) {
@@ -143,12 +146,12 @@ export class Store {
   }
 }
 
-/** The largest level of a sheet read so far, or its count of levels while none is. */
+/** The largest level of a sheet read so far, or its level count if none is. */
 export function finestOf({ sheet, own, made }: Held): number {
   return Math.min(own.base < sheet.levels ? own.base : chainOf(sheet), made?.base ?? Infinity);
 }
 
-/** The level drawn where `level` is asked for, as the shader picks it. */
+/** The level drawn when `level` is requested, as the shader chooses it. */
 export function heldAt(held: Held, level: number): number {
   const { sheet, made } = held;
   const last = chainOf(sheet) - 1;
@@ -158,7 +161,7 @@ export function heldAt(held: Held, level: number): number {
   return begun <= last ? begun : sheet.levels - 1;
 }
 
-/** What must still be read before a level can be drawn; null for nothing. */
+/** What must be read before a level can be drawn; null if nothing. */
 export function lackOf({ sheet, decoded, own, made }: Held, level: number): Lack | null {
   const at = Math.min(Math.max(level, 0), chainOf(sheet) - 1);
   if (made && at >= 1) return at < made.base ? { of: "made", from: at, to: made.base } : null;

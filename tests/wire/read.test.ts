@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { GLTF } from "../../src/index.ts";
 import { read } from "../../src/wire/index.ts";
 
-/** A payload by hand: each entry a tag, its thing and its bytes. */
+/** A payload built by hand: each entry is a tag, its item and its bytes. */
 function laid(entries: readonly (readonly [tag: string, of: number, bytes: Uint8Array])[]): ArrayBuffer {
   const head = 8 + entries.length * 16;
   const out = new Uint8Array(entries.reduce((sum, [, , bytes]) => sum + Math.ceil(bytes.length / 4) * 4, head));
@@ -23,11 +23,11 @@ function laid(entries: readonly (readonly [tag: string, of: number, bytes: Uint8
   return out.buffer;
 }
 
-/** What `crates/scena-wire/tests/payload.rs` wrote. */
+/** The payload `crates/scena-wire/tests/payload.rs` wrote. */
 const written = () => new Uint8Array(readFileSync(new URL("./payload.bin", import.meta.url))).buffer;
 
 describe("a payload the crate wrote", () => {
-  it("is read as the meshes, keys and textures it was made of", () => {
+  it("is read as the meshes, keys and textures that were added", () => {
     const { meshes, keys, textures, own } = read(written());
     const body = meshes.get("body")!;
     expect([...meshes.keys()]).toEqual(["body", "card ✦"]);
@@ -49,17 +49,17 @@ describe("a payload the crate wrote", () => {
     expect([[...own("xtra", 7)!], own("xtra")]).toEqual([[9, 8, 7], null]);
   });
 
-  it("is refused, not half read, where it is cut short, of another version or no payload", () => {
+  it("is refused, not half read, if it is truncated, of another version or not a payload", () => {
     const whole = written();
-    for (let length = 0; length < whole.byteLength - 3; length += 7) expect(() => read(whole.slice(0, length)), `${length} bytes`).toThrow(/no payload|cut short/);
+    for (let length = 0; length < whole.byteLength - 3; length += 7) expect(() => read(whole.slice(0, length)), `${length} bytes`).toThrow(/not a Scena payload|truncated/);
     new DataView(whole).setUint16(4, 2, true);
-    expect(() => read(whole)).toThrow("of version 2");
+    expect(() => read(whole)).toThrow("has version 2");
     const name = [ "NAME", 0, new TextEncoder().encode("a") ] as const;
-    expect(() => read(laid([name, ["MESH", 0, new Uint8Array(4)]]))).toThrow("cut short");
-    expect(() => read(laid([name, ["TEX ", 0, new Uint8Array(8)], ["TXL ", 0, new Uint8Array(4)]]))).toThrow("cut short");
+    expect(() => read(laid([name, ["MESH", 0, new Uint8Array(4)]]))).toThrow("truncated");
+    expect(() => read(laid([name, ["TEX ", 0, new Uint8Array(8)], ["TXL ", 0, new Uint8Array(4)]]))).toThrow("truncated");
   });
 
-  it("passes over a tag it does not know, on a thing with no name too", () => {
+  it("skips a tag it does not know, on an item without a name too", () => {
     expect(read(laid([["NEW ", 3, new Uint8Array(4)]])).meshes.size).toBe(0);
   });
 });

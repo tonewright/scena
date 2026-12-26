@@ -2,7 +2,7 @@ import { SCENA, type Mesh, type Vec3 } from "../src/index.ts";
 
 type Point = { at: Vec3; normal: Vec3; tangent: Vec3 };
 
-/** A mesh over a grid of `across` by `down` places, each told by `point` from 0 to 1 both ways. */
+/** A mesh over a grid of `across` by `down` cells. `point` gives each vertex from two numbers between 0 and 1. */
 export function grid(across: number, down: number, point: (u: number, v: number) => Point): Mesh {
   const count = (across + 1) * (down + 1);
   const positions = new Float32Array(count * 3);
@@ -37,7 +37,7 @@ export function sphere(radius: number, centre: Vec3 = [0, 0, 0], fine = 64): Mes
   });
 }
 
-/** A square lying flat, or standing and facing +Y. */
+/** A square lying flat, or upright and facing +Y. */
 export function square(side: number, centre: Vec3, standing = false): Mesh {
   return grid(1, 1, (u, v) => {
     const [x, y] = [(u - 0.5) * side, (v - 0.5) * side];
@@ -47,7 +47,7 @@ export function square(side: number, centre: Vec3, standing = false): Mesh {
   });
 }
 
-/** A tube wound `turns` times round a ring and `twists` times through it. */
+/** A tube wound `turns` times around a ring and `twists` times through it. */
 export function knot(turns: number, twists: number, thick: number, fine = 1): Mesh {
   const path = (t: number): Vec3 => {
     const a = t * Math.PI * 2;
@@ -71,7 +71,7 @@ export function knot(turns: number, twists: number, thick: number, fine = 1): Me
   });
 }
 
-/** One texel at a time, RGBA from 0 to 255. */
+/** A texture made texel by texel, RGBA from 0 to 255. */
 export function texels(width: number, height: number, texel: (x: number, y: number) => readonly [number, number, number, number]): Uint8Array {
   const data = new Uint8Array(width * height * 4);
   for (let y = 0, i = 0; y < height; y++) for (let x = 0; x < width; x++, i += 4) data.set(texel(x, y), i);

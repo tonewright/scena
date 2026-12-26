@@ -1,24 +1,26 @@
 # Scena
 
-**Status:** partly built, 2026-12-25. Early: no program ships it yet, and its interface will still change.
+**Status:** partly built, 2026-12-26. Early: no released program uses it yet, and the interface will change.
 
-Draws textured models in a web page, from any game or tool, each part in any look. You hand it meshes and textures as
-their files keep them and write a look as a few lines of GLSL; it brings the camera, the shadow, occlusion, outlines,
-bloom, picking and overlays. In TypeScript on WebGL2, with no dependency.
+Draws textured models in a web page, from any game or tool. You pass meshes and textures in their original layout and write
+the shading of each part in a few lines of GLSL. Scena provides the camera, shadows, ambient occlusion, outlines, bloom,
+picking and overlays. It is written in TypeScript on WebGL2 and has no dependencies.
 
 ![Three knots: a plain glossy red one, a two-tone cel-shaded yellow one with ink outlines, and a teal one like velvet](docs/images/hero.png)
 
-*One mesh in three looks. The second and third are about ten lines each.*
+*The same mesh with three shadings. The second and third take about ten lines of GLSL each.*
 
-- **Any game's model.** A mesh keeps its own axes, hand and winding, and a texture its block format, so your arrays go
-  to the GPU as they are. Eight bones a vertex, shape keys, block textures BC1 to BC5 and BC7.
-- **Any look.** A shading says what a part is and how light meets it, and is checked as you type its material. It can be
-  rewritten while it is on screen.
-- **Fast.** A character of 160,000 vertices in 44 parts is drawn at 2568 by 1636 in 0.2 ms of the page's time and under
-  a millisecond of an RTX 4090's, with shadow, occlusion, outline and bloom ([how it was measured](docs/BENCHMARKS.md)).
-  Nothing runs while nothing changes.
-- **Never in the way.** Shaders compile beside the page and picks do not wait for the GPU. After a lost context your shadings are
-  still held, and `viewer.restored` tells you when to hand the meshes and textures over again.
+- **Any model.** Each mesh states its own axes, handedness and winding, and its arrays are uploaded unchanged. Block textures
+  with mip levels are too; one with a single level is converted to RGBA8 so that mips can be made. Up to eight bones per
+  vertex, shape keys, and BC1 to BC5 and BC7 textures.
+- **Your own shading.** A shading is GLSL for a surface and its lighting. TypeScript checks the materials that use it, and
+  you can replace it while it is on screen.
+- **Fast.** A character of 160,000 vertices in 44 parts takes 0.2 to 0.3 ms of page time and under 1 ms on an RTX 4090, at
+  2568 by 1636 with shadow, occlusion, outline and bloom ([how it was measured](docs/BENCHMARKS.md)). When nothing changes,
+  nothing is drawn.
+- **Does not block the page.** Shaders compile in the background where the browser supports `KHR_parallel_shader_compile`,
+  and picking does not wait for the GPU. After a lost WebGL context, shadings are kept, and the callback you pass to
+  `viewer.restored` runs so you can add meshes and textures again.
 
 ## Use
 
@@ -26,9 +28,9 @@ bloom, picking and overlays. In TypeScript on WebGL2, with no dependency.
 npm install github:tonewright/scena
 ```
 
-The canvas is as large as your CSS makes it, and Scena keeps its pixels in step.
+CSS sets the canvas's size. Scena sets its pixel dimensions.
 
-**Draw a model.** Heavy things are held by a name you choose. A frame then says, whole, what is drawn:
+**Draw a model.** Add meshes and textures once, by name. Each frame then describes everything to draw:
 
 ```ts
 import { controls, css, GLTF, plain, STUDIO, Viewer } from "@tonewright/scena";
@@ -51,14 +53,15 @@ viewer.frames(({ aspect }) => ({
 }));
 ```
 
-Drag turns it, the wheel zooms, and Shift slides it. Call `viewer.changed()` when something a frame says has changed;
-between those calls, nothing runs. The light's directions are the eye's, so the key stays over your shoulder as the camera
+Drag to turn, scroll to zoom, drag with Shift or the right button to pan. Call `viewer.changed()` when something in the
+frame changes; nothing is drawn otherwise. Light directions are relative to the camera, so the light stays put as the view
 turns.
 
-**What you hand over is told apart by which object it is.** A frame, a material or a pose that changed is another object or
-another array; one written into again looks unchanged, and nothing moves.
+**Do not change a frame, or anything in it, after passing it to the viewer.** Materials, poses, shape key weights, scene
+values and overlays are compared by reference, so an edit in place is not seen. Make a new object or array instead.
 
-**Write a look.** `shade` answers the light a pixel sends back. What it declares is what a material may set:
+**Write a shading.** `shade` returns a pixel's colour in linear light. A material sets the textures and values that the
+shading declares:
 
 ```ts
 import { css, shading, Viewer } from "@tonewright/scena";
@@ -82,8 +85,8 @@ viewer.texture("soft", { format: "rgba8", width: 4, height: 1, srgb: false, data
 export const roof = toon.material({ colour: css("#d9a33c"), textures: { ramp: "soft" }, values: { deep: css("#8c3b2a") } });
 ```
 
-**Lay something over it.** A layer is written once and lies on any look. The two are joined in one shader, so it costs no
-pass of its own:
+**Add a layer.** A layer is an effect that works over any shading. The two are compiled into one shader, so it needs no extra
+pass:
 
 ```ts
 import { layer, layered, plain } from "@tonewright/scena";
@@ -97,19 +100,19 @@ vec3 shade(Surface s, Light l, vec3 under) {
 }`,
 });
 
-export const frosted = layered(plain, frost);           // a look like any other, for the viewer to hold
+export const frosted = layered(plain, frost);           // a shading like any other: add it with viewer.shading
 export const step = frosted.material({ base: "stone" }, { frost: { values: { much: 0.7 } } });
 ```
 
-`viewer.shading(it)` holds one later, or in place of the one of its name. A shader that does not compile says so by its own line, and what was worn stays on
-screen. [SHADINGS](docs/SHADINGS.md) is the whole of what a look can read.
+`viewer.shading(it)` adds a shading later, or replaces the one of the same name. If it does not compile, the error gives the
+line in your GLSL, and the previous shading stays in use. [SHADINGS](docs/SHADINGS.md) lists everything a shading can read.
 
-**Pose it, reshape it, ask it things:**
+**Pose, reshape, pick and capture:**
 
 ```ts
 import type { Frame, Viewer } from "@tonewright/scena";
 
-/** `bones` holds a 3x4 matrix a bone, row by row, from rest to the pose: another array for each pose. */
+/** `bones` holds a 3x4 matrix per bone, row by row, from the rest position to the pose. Pass a new array for each pose. */
 export function posed(frame: Frame, bones: Float32Array, smile: number): Frame {
   return { ...frame, poses: { body: bones }, morphs: { body: new Map([["smile", smile]]) } };
 }
@@ -124,8 +127,19 @@ export async function still(viewer: Viewer): Promise<ImageData | null> {
 }
 ```
 
-**Send models from Rust.** [`scena-wire`](crates/scena-wire) writes meshes, keys and textures as one payload, and the
-page reads its arrays where they lie ([WIRE](docs/WIRE.md)):
+**Send models from Rust.** [`scena-wire`](crates/scena-wire) writes meshes, shape keys and textures into one payload, and the
+page reads the arrays without copying them ([WIRE](docs/WIRE.md)). Add it with
+`cargo add --git https://github.com/tonewright/scena scena-wire`:
+
+```rust
+use scena_wire::{Mesh, Payload, Space};
+let positions = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
+let mut payload = Payload::new();
+payload.mesh("triangle", &Mesh::new(Space::GLTF, &positions, &[0, 1, 2]))?;
+let bytes = payload.finish()?;
+```
+
+Then add it to a viewer in the page:
 
 ```ts
 import type { Viewer } from "@tonewright/scena";
@@ -136,8 +150,8 @@ export async function open(viewer: Viewer, url: string): Promise<void> {
 }
 ```
 
-**Show one texture flat**, any channel at any level, reading a large file only as far as the view needs:
-`FlatViewer`, from `@tonewright/scena/flat`.
+**Show one texture flat.** `FlatViewer`, from `@tonewright/scena/flat`, shows any channel and any mip level of a texture. It
+tells you which levels the view needs, so you can read only those from a large file.
 
 ## Try it
 
@@ -147,42 +161,40 @@ npm install
 npm run play
 ```
 
-The playground opens `.glb` files and `scena-wire`'s payloads, dropped on it or kept in `local/`, and compiles a shading
-as you type it.
+The playground opens `.glb` files, and `scena-wire` payloads saved as `.scna`. Drop one on the page or put it in `local/`. It
+compiles a shading as you type it.
 
-## What a frame can say
+## What a frame contains
 
-| | |
+| Field | |
 | :--- | :--- |
-| `draws` | parts in order: a run of a mesh's triangles, its material, where it stands, its `id`, a highlight |
-| `camera`, `light` | two matrices, made by `orbit` or your own; a key that casts the shadow, a fill, a back light, sky and ground |
-| `poses`, `morphs` | bones and shape keys, by mesh |
-| `outline` | a line round each draw, its width by vertex colour where a game keeps it there, and along folds inside |
-| `finish` | bloom, a mirroring floor, a tone curve |
-| `show` | the base colour alone, or any texture as it is stored, one channel at a time |
-| `over` | lines and dots seen through the model, or a value a vertex as a heat map |
+| `draws` | the parts, in drawing order: a range of a mesh's triangles, its material, transform, `id` and highlight |
+| `camera` | a view and a projection matrix, from `orbit` or your own |
+| `light` | a key light that casts the shadow, a fill, a back light, sky and ground |
+| `scene` | values a shading reads that are the same for the whole frame |
+| `poses`, `morphs` | bone matrices and shape key weights, by mesh |
+| `outline` | a line around each draw and along its inner folds; a vertex colour channel can scale its width |
+| `finish` | bloom, a reflecting floor, a tone curve |
+| `show` | a debug view: the unlit colour, or one texture's stored values |
+| `over` | lines and dots drawn over the model, or a heat map from one value per vertex |
 
-`viewer.missing(frame)` lists what a frame names and nobody handed over, for when something you expect is not there.
+`viewer.missing(frame)` lists the meshes, textures and shadings a frame names that the viewer does not have.
+Every public item has a doc comment.
 
-Every public item has a word on it in the editor, and [DESIGN](docs/DESIGN.md) says why it is shaped so.
+## What it does not do
 
-## Not here
-
-- **A file format's reader.** A mesh is arrays; the playground's `.glb` reader is an example, not a part of the library.
-- **Animation.** You pass a pose; Scena does not sample a clip.
-- **Sorted glass.** See-through parts are drawn by coverage, seventeen steps of it, so they need no order and show a fine
+- **Read files.** You pass arrays. The playground's `.glb` reader is an example, not part of the library.
+- **Play animations.** You pass a pose for each frame.
+- **Smooth transparency.** Transparent parts use multisample coverage in 17 steps. They need no sorting, but show a fine
   grain close up.
-- **Whole scenes.** One model, or a few, on a stage: no culling, no instancing, no environment maps. For a world, use
+- **Large scenes.** It is meant for one model or a few: no culling, instancing or environment maps. For a scene, use
   [three.js](https://threejs.org) or [Babylon.js](https://www.babylonjs.com).
-
-It needs WebGL2 with float render targets, which every current browser has on a desktop GPU.
+- **Run without WebGL2** and `EXT_color_buffer_float`, which current desktop browsers support.
 
 ## More
 
-[DESIGN](docs/DESIGN.md) has the layers, the choices made and what comes next. [CHANGELOG](CHANGELOG.md) says what
-changed, and [CONTRIBUTING](CONTRIBUTING.md) how to change it: `npm test` needs nothing private.
+[DESIGN](docs/DESIGN.md) describes the layers, the decisions and the planned work. [CHANGELOG](CHANGELOG.md) lists changes.
+[CONTRIBUTING](CONTRIBUTING.md) explains how to contribute; `npm test` needs no private access.
 
-In Italian a scena is a stage, and in opera the scene played on it.
-
-[GPL-3.0-or-later](LICENSE), so a program that ships Scena is under the GPL too. What it is built with is in
+[GPL-3.0-or-later](LICENSE): a program distributed with Scena in it must be under the GPL too. Third-party work is listed in
 [NOTICES](NOTICES.md).

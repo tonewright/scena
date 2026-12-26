@@ -4,17 +4,17 @@ import { createServer } from "vite";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
-/** A page of this repository open in a browser of its own, and everything it complained of. */
+/** A page of this repository open in its own browser, and every error it logged. */
 export type Opened = { readonly page: Page; readonly said: string[]; close(): Promise<void> };
 
 /**
- * Open the page in `folder` and wait until its window has `ready`. It is drawn in software unless `gpu`: a GPU's own
- * rounding is its own, and another machine's differs.
+ * Open the page in `folder` and wait until its window has `ready`. Drawn in software unless `gpu`, because rounding
+ * differs between GPUs.
  */
 export async function open(folder: string, ready: string, gpu = false): Promise<Opened> {
   const server = await createServer({ root: ROOT + folder, configFile: false, logLevel: "error", optimizeDeps: { noDiscovery: true }, server: { port: 0, hmr: false, fs: { allow: [ROOT] } } });
   await server.listen();
-  // The headless shell has no GPU; the whole browser, headless, has.
+  // The headless shell has no GPU. The full browser in headless mode does.
   const browser = await chromium.launch(gpu ? { channel: "chromium", args: ["--enable-gpu", "--ignore-gpu-blocklist"] } : { args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
   const page = await browser.newPage({ deviceScaleFactor: 1 });
   const said: string[] = [];

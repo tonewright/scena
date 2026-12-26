@@ -20,7 +20,7 @@ export function plus(a: Vec3, b: Vec3): Vec3 {
   return [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 }
 
-/** `v` at length one, or straight up where it has none. */
+/** `v` normalized, or straight up if its length is zero. */
 export function unit(v: Vec3): Vec3 {
   const length = Math.hypot(v[0], v[1], v[2]);
   return length > 0 ? scaled(v, 1 / length) : [0, 0, 1];

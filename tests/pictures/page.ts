@@ -2,7 +2,7 @@ import { plain, Viewer, type Picture } from "../../src/index.ts";
 import { FLAT } from "./flat.ts";
 import { SCENES } from "./scenes.ts";
 
-/** A picture as it crosses to the test: its size, and its pixels in base64. */
+/** A picture as it is sent to the test: its size, and its pixels in base64. */
 export type Told = { width: number; height: number; data: string };
 
 function told({ width, height, data }: Picture): Told {
@@ -11,7 +11,7 @@ function told({ width, height, data }: Picture): Told {
   return { width, height, data: btoa(bytes) };
 }
 
-/** Draw one scene on a canvas of its own. */
+/** Draw one scene on its own canvas. */
 async function draw(name: string, width: number, height: number): Promise<Told> {
   const canvas = document.createElement("canvas");
   canvas.style.cssText = `width: ${width}px; height: ${height}px`;

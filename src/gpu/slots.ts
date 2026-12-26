@@ -3,8 +3,8 @@ import type { Gpu } from "./gpu.ts";
 import { Kept } from "./kept.ts";
 
 /**
- * One uniform buffer cut into slots of one size, a slot a material. A material is written when it is first worn and
- * never again, and the slots written for a frame are sent in one go.
+ * One uniform buffer divided into equal slots, one per material. A material is written once, when it is first used, and
+ * all slots written for a frame are uploaded together.
  */
 export class Slots<K extends object> {
   private readonly step: number;
@@ -16,7 +16,7 @@ export class Slots<K extends object> {
   private stale: [number, number] | null = null;
   private readonly worn: Kept<K, number>;
 
-  /** Slots of `size` words, each written by `fill` at the word it is told. */
+  /** Slots of `size` words. `fill` writes one at the word offset it is given. */
   constructor(private readonly gpu: Gpu, private readonly size: number, fill: (key: K, into: Words, from: number) => void) {
     this.step = (Math.ceil((size * 4) / gpu.alignment) * gpu.alignment) / 4;
     this.words = wordsOf(this.step * this.room);
@@ -35,12 +35,12 @@ export class Slots<K extends object> {
     }, (slot) => this.free.push(slot));
   }
 
-  /** Make sure `key` has its slot, before any is drawn with. */
+  /** Make sure `key` has a slot, before anything is drawn with it. */
   want(key: K): void {
     this.worn.get(key);
   }
 
-  /** Send what was written since the last time. */
+  /** Upload what was written since the last call. */
   send(): void {
     if (!this.stale) return;
     const { gl } = this.gpu;
@@ -50,7 +50,7 @@ export class Slots<K extends object> {
     this.stale = null;
   }
 
-  /** Point the block `at` at the slot of `key`. */
+  /** Bind the block `at` to the slot of `key`. */
   bind(at: number, key: K): void {
     const { gl } = this.gpu;
     gl.bindBufferRange(gl.UNIFORM_BUFFER, at, this.buffer, this.worn.get(key) * this.step * 4, this.size * 4);

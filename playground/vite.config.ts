@@ -4,7 +4,7 @@ import { defineConfig, type Plugin } from "vite";
 
 const LOCAL = fileURLToPath(new URL("../local/", import.meta.url));
 
-/** Serves `local/`, where a person keeps models that are not this repository's to share. */
+/** Serves `local/`, for models that cannot be part of this repository. */
 function local(): Plugin {
   const models = () => readdirSync(LOCAL, { recursive: true, encoding: "utf8" }).map((name) => name.replaceAll("\\", "/")).filter((name) => /\.(glb|scna)$/i.test(name)).sort();
   return {

@@ -6,7 +6,7 @@ const BONES = 369;
 export const PARTS = 44;
 export const LAYERS = 16;
 
-/** What a game's character costs: 160,000 vertices, eight bones each, in the left-handed space of its engine. */
+/** A mesh about the size of a game character's: 160,000 vertices with eight bone slots each, in a left-handed space. */
 export function character(): Mesh {
   const vertices = RINGS * SEGMENTS;
   const positions = new Float32Array(vertices * 3);
@@ -36,7 +36,7 @@ export function character(): Mesh {
   return { space: { up: "+z", facing: "+y", hand: "left", winding: "cw" }, positions, normals, tangents, uvs, indices, skin: { joints, weights } };
 }
 
-/** Another pose for each `n`. */
+/** A different pose for each `n`. */
 export function pose(n: number): Float32Array {
   const out = new Float32Array(BONES * 12);
   for (let bone = 0; bone < BONES; bone++) {

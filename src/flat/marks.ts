@@ -48,10 +48,10 @@ const MESH = [0.85, 0.85, 0.85] as const;
 
 type Lines = { readonly array: WebGLVertexArrayObject; readonly buffer: WebGLBuffer; readonly count: number };
 
-/** Where a sheet lies on the canvas. */
+/** The uniforms that place a sheet on the canvas. */
 export type Placing = { readonly size: readonly [number, number]; readonly canvas: readonly [number, number]; readonly centre: readonly [number, number]; readonly scale: number };
 
-/** Tell `program` where the sheet lies. */
+/** Set the uniforms that place the sheet in `program`. */
 export function placed(program: Program, { size, canvas, centre, scale }: Placing): void {
   program.vec2("size", ...size);
   program.vec2("canvas", ...canvas);
@@ -59,7 +59,7 @@ export function placed(program: Program, { size, canvas, centre, scale }: Placin
   program.float("scale", scale);
 }
 
-/** How a mesh lies on a sheet, drawn over it. */
+/** Draws how a mesh lies on a sheet, over the sheet. */
 export class Marks {
   readonly programs: readonly [lines: Program, shared: Program];
   private mesh: Lines | null = null;
@@ -70,7 +70,7 @@ export class Marks {
     this.programs = [gpu.compile({ name: "The marks", vertex: VERTEX, fragment: FRAGMENT }), gpu.compile(covering("The shared texels", SHARED, { shared_by: UNITS.own + 3 }))];
   }
 
-  /** Hold `data` in place of what was held; null for none. */
+  /** Replace the marks with `data`; null for none. */
   hold(data: MarksData | null): void {
     this.release();
     if (!data) return;
@@ -116,7 +116,7 @@ export class Marks {
     for (const program of this.programs) this.gpu.drop(program);
   }
 
-  /** `colour` tells each run of `alike` ends its own. */
+  /** `colour` returns the colour of each group of `alike` line ends. */
   private lines(uvs: Float32Array, alike: number, colour: (run: number) => readonly [number, number, number]): Lines | null {
     const count = uvs.length / 2;
     if (count === 0) return null;
@@ -159,7 +159,7 @@ export class Marks {
   }
 }
 
-/** A seam's colour, the same at both its places and unlike its neighbours'. */
+/** A seam's colour: the same at both its places, and different from its neighbours'. */
 function hueOf(seam: number): [number, number, number] {
   const hue = (seam * 0.618034) % 1;
   const channel = (off: number) => Math.min(1, Math.max(0, Math.abs(((hue + off) % 1) * 6 - 3) - 1));

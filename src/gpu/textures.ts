@@ -19,23 +19,23 @@ void main() {
   for (int y = 0; y < ratio.y; y++) {
     for (int x = 0; x < ratio.x; x++) {
       vec4 texel = texelFetch(from, at + ivec2(x, y), 0);
-      // Half a byte under it, as a stored share is not quite the number it was written from.
+      // Half a byte lower, because a stored value is not exactly the number it was written from.
       sum += keep < 0 ? texel : vec4(step(least - 0.5 / 255.0, texel[keep]));
     }
   }
   folded = sum / float(ratio.x * ratio.y);
 }`;
 
-type Held = { readonly texture: WebGLTexture; readonly width: number; readonly height: number; readonly srgb: boolean; readonly plain: boolean; id: number; /** Its smaller levels are older than its largest. */ stale: boolean };
+type Held = { readonly texture: WebGLTexture; readonly width: number; readonly height: number; readonly srgb: boolean; readonly plain: boolean; id: number; /** Its smaller levels are out of date. */ stale: boolean };
 
-/** The textures held, by name. */
+/** The textures, by name. */
 export class Textures {
   readonly formats: readonly Format[];
   private readonly most: number;
   private readonly held = new Map<string, Held>();
   private readonly fold: Program;
   private readonly target: WebGLFramebuffer;
-  /** Those handed over before the fold they need was compiled. */
+  /** Textures added before the program that converts them had compiled. */
   private readonly waiting = new Map<string, Texture>();
   private made = 0;
 
@@ -47,7 +47,7 @@ export class Textures {
     this.target = gl.createFramebuffer();
   }
 
-  /** What tells one state of a texture from another: a number of its own each time it is written, or -1 for none. */
+  /** A number that changes each time a texture is written, or -1 if there is no such texture. */
   stateOf(key: string | undefined): number {
     return key === undefined ? -1 : (this.held.get(key)?.id ?? -1);
   }
@@ -60,7 +60,10 @@ export class Textures {
     return this.held.get(key)?.srgb ?? false;
   }
 
-  /** Whether every texture handed over can be drawn with; those that waited for a program are made once it is there. */
+  /**
+   * Whether every texture can be drawn with. Creates those that were waiting for the conversion program once it has
+   * compiled.
+   */
   settle(): boolean {
     if (this.waiting.size === 0) return true;
     if (this.fold.failed) throw this.fold.failed;
@@ -70,7 +73,7 @@ export class Textures {
     return true;
   }
 
-  /** Hold `texture` as `key`, in place of what was. */
+  /** Add `texture` as `key`, replacing any of that name. */
   put(key: string, texture: Texture): void {
     this.checked(key, texture);
     this.waiting.delete(key);
@@ -78,11 +81,11 @@ export class Textures {
     else this.hold(key, texture);
   }
 
-  /** Write a rectangle of `key` again, RGBA rows. Its smaller levels follow before the next frame. */
+  /** Overwrite a rectangle of `key`, RGBA rows. Its smaller levels are updated before the next frame. */
   write(key: string, { x, y, width, height }: Rect, data: Uint8Array): void {
     const held = this.held.get(key);
-    if (!held) throw new ScenaError(this.waiting.has(key) ? `The texture ${key} is not made yet: await the viewer's ready().` : `No texture is held as ${key}.`);
-    if (!held.plain) throw new ScenaError(`The texture ${key} is not plain rgba8, so no part of it is written.`);
+    if (!held) throw new ScenaError(this.waiting.has(key) ? `The texture ${key} is not ready yet: await the viewer's ready().` : `The viewer has no texture named ${key}.`);
+    if (!held.plain) throw new ScenaError(`The texture ${key} is not plain rgba8, so part of it cannot be written.`);
     if (x < 0 || y < 0 || x + width > held.width || y + height > held.height || data.length < width * height * 4) throw new ScenaError(`${width} by ${height} texels at ${x}, ${y} are not all in ${key}, or are not all given.`);
     if (width === 0 || height === 0) return;
     const { gl } = this.gpu;
@@ -92,7 +95,7 @@ export class Textures {
     held.stale = true;
   }
 
-  /** Make the smaller levels of what was written, once however often it was. */
+  /** Regenerate the smaller levels of textures written to, once each. */
   refresh(): void {
     const { gl } = this.gpu;
     for (const held of this.held.values()) {
@@ -103,7 +106,7 @@ export class Textures {
     }
   }
 
-  /** Bind `key` to `unit`; whether it is held. */
+  /** Bind `key` to `unit`. Returns whether the texture exists. */
   bind(unit: number, key: string | undefined): boolean {
     const held = key === undefined ? undefined : this.held.get(key);
     if (held) this.gpu.bind(unit, held.texture);
@@ -156,7 +159,7 @@ export class Textures {
     return made;
   }
 
-  /** Send a block texture's levels to the texture bound to be written, as they are. */
+  /** Upload a block texture's levels unchanged to the bound texture. */
   private blocks({ format, width, height, data, srgb }: Texture, levels: number): void {
     const { gl } = this.gpu;
     const blocks = BLOCK_FORMATS[format as keyof typeof BLOCK_FORMATS];
@@ -171,7 +174,7 @@ export class Textures {
     }
   }
 
-  /** Draw the texture's top level into `into`, each texel the mean of those it covers. */
+  /** Draw the texture's top level into `into`. Each texel is the mean of those it covers. */
   private folded(texture: Texture, into: WebGLTexture, across: number, down: number): void {
     const { gpu } = this;
     const { gl } = gpu;
@@ -184,7 +187,8 @@ export class Textures {
     } else this.blocks(texture, 1);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    // One target for all, never asked whether it is whole: these formats always are, and asking waits for the GPU.
+    // One framebuffer for all, with no completeness check: these formats are always complete, and checking waits for
+    // the GPU.
     gpu.onto(this.target, across, down);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, into, 0);
     gpu.use(this.fold);
@@ -206,7 +210,7 @@ export class Textures {
     if (srgb && format !== "rgba8" && BLOCK_FORMATS[format].srgb === null) refuse(`is ${format}, which holds no sRGB colour`);
     if (!areSides(width, height)) refuse(`is ${width} by ${height} texels, which is no size`);
     if (Math.max(width, height) > this.most) refuse(`is ${width} by ${height}, and ${this.most} a side is the most this GPU holds`);
-    if (format !== "rgba8" && (width % 4 !== 0 || height % 4 !== 0)) refuse(`is ${width} by ${height} in ${format}, and WebGL takes blocks of 4 by 4 only whole: hand it over as rgba8`);
+    if (format !== "rgba8" && (width % 4 !== 0 || height % 4 !== 0)) refuse(`is ${width} by ${height} in ${format}, and WebGL needs whole blocks of 4 by 4: pass it as rgba8`);
     if (!Number.isInteger(levels) || levels < 1 || levels > levelsOf(width, height)) refuse(`says it has ${levels} levels, and ${levelsOf(width, height)} is the most at its size`);
     const [across, down] = drawnOf(texture);
     if (!areSides(across, down) || across > width || down > height) refuse(`is ${width} by ${height} and cannot be drawn at ${across} by ${down}`);
@@ -224,7 +228,10 @@ function drawnOf({ drawn, width, height }: Texture): readonly [number, number] {
   return drawn ?? [width, height];
 }
 
-/** Whether it is drawn into the texture held, rather than sent as it is: made smaller, kept as a cut, or blocks with no smaller levels. */
+/**
+ * Whether it must be drawn into its final texture on the GPU instead of uploaded unchanged: it is made smaller, turned
+ * into a mask, or has a block format without its smaller levels.
+ */
 function isFolded(texture: Texture): boolean {
   const { format, width, height, levels = 1, keep } = texture;
   const [across, down] = drawnOf(texture);

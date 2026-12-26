@@ -1,98 +1,97 @@
 # Scena's design
 
-**Status:** partly built, 2026-12-25. What belongs in Scena, its layers, the choices it rests on with what each beat, and the steps ahead. Steps 1 and 2 stand.
+**Status:** partly built, 2026-12-26. What belongs in Scena, its layers, its decisions with the alternatives rejected, and planned work. Steps 1 to 4 are done.
 
 ## Scope
 
-**Scena draws what it is told, in the look it is told.** A thing belongs when it is true of a model of any game.
+A feature belongs in Scena if it applies to models of any game.
 
-| Scena's | Its caller's |
+| Scena does | The caller does |
 | :--- | :--- |
-| Turning a mesh of any axes, hand and winding to one space | Reading a game's file, and knowing which space it keeps |
-| Bones and shape keys applied | Which pose or key, and when |
-| The passes round a surface: shadow, occlusion, outline, bloom, floor | The surface: each game's look is a shading its caller writes |
-| Which texture a sampler reads, and in what format | Which texture is a normal map, and what its channels mean |
-| Picking a draw, a ray, a point's place on screen | What a part is called, and what a click does |
-| A payload's meshes, keys and textures | What else a payload carries: its own tags, handed on unread |
+| Converts a mesh's axes, handedness and winding to one space | Reads a game's file and states its space |
+| Applies bones and shape keys | Chooses the pose and the weights |
+| Draws shadow, occlusion, outline, bloom and floor | Writes the surface: each game's shading |
+| Binds textures and decodes their format | Knows which texture is a normal map and what its channels mean |
+| Picks a draw, casts a ray, projects a point | Names a part and handles a click |
+| Reads a payload's meshes, keys and textures | Puts its own data in a payload, which Scena returns unread |
 
-**The test for a new thing:** two games that share no engine would both want it, and it can be said without naming either.
+**Test for a new feature:** two games on unrelated engines would both use it, and it can be described without naming either.
 
 ## Layers
 
-Each folder of `src` may import only from those before it, and `npm test` holds it.
+Each folder of `src` may import only from folders above it in this table. The exact list is `LAYERS` in
+`tests/rules.test.ts`, which `npm test` checks.
 
-| Layer | Holds |
+| Layer | Contains |
 | :--- | :--- |
 | `math` | vectors, matrices, boxes |
 | `colour`, `contract` | sRGB and linear light; the types a caller writes: mesh, texture, shading, frame |
-| `camera`, `keys`, `glsl` | an orbit and its pointer; shape keys laid over a rest; what every shader shares |
-| `gpu` | the context and what is bound in it; programs, textures, geometry, targets |
-| `passes` | a file a pass, each drawing a `Stage`: a frame with every mesh stood and every draw worked out |
-| `viewer` | the order of the passes; the canvas, its size, its frames; the public `Viewer` |
+| `camera`, `keys`, `glsl` | the orbit camera and its pointer controls; applying shape keys; GLSL shared by every shader |
+| `gpu` | the WebGL context and its bindings; programs, textures, geometry, render targets |
+| `passes` | one file per pass. Each draws a `Stage`: a frame with its meshes posed and its draws resolved |
+| `viewer` | the order of the passes; the canvas, its size and its redraws; the public `Viewer` |
 
-`shadings` holds looks and needs the contract alone, as a caller's would. `flat` and `wire` are entry points of their
-own, so a page that wants neither does not load them.
+`shadings` holds the built-in shading and imports only `contract`, as a caller's shading would. `flat` and `wire` are separate
+entry points, loaded only when imported.
 
 ## Decisions
 
-1. **WebGL2, with no engine under it.** Every program that shows a page has it, and one format of shader serves them all.
-   *Beat: WebGPU, which some of the web views a desktop program meets still lack; the seam for it is `gpu`, cut when it
-   is needed. Beat: three.js, whose materials and scene graph would have to be worked round for a game's own shading.*
-2. **Heavy things are held, light things are said.** Meshes, keys, textures and shadings are handed over once by name; a
-   frame is said whole. *Beat: a scene graph, where what is on screen is the sum of every change made to it, and a caller
-   keeps its state twice.*
-3. **What changed is told by which object it is.** A frame and all it holds are never written again, so a comparison is
-   one of references. The shadow and the relief are kept until what they are drawn from moves: the camera, the key light,
-   a shape, a place, a run, the texture that cuts a part, the size. A material is sent when it is another object. *Beat: dirty flags, which a caller forgets to set.*
-4. **A look is a function of what is there and one of how light meets it**, `surface` and `shade`; Scena writes the rest of the
-   shader, and a compiler's complaint names the author's own line. A frame whose shadings call neither
-   `reaches` nor `closed` draws neither pass. *Beat: a whole fragment shader from each look, where every look repeats the shadow, the coverage and
-   the highlight, and a change of Scena's breaks them all.* A look that needs a pass of its own waits for step 5.
-5. **A mesh keeps its numbers.** Its space is a matrix the vertex shader applies, not a copy of its arrays, and one that
-   mirrors turns the winding and the tangents' hand with it.
-6. **See-through is coverage.** Alpha becomes how many of a pixel's four samples are drawn, nudged across four pixels, so
-   seventeen steps show and no draw is ever sorted. *Beat: sorting parts, which fails for hair and for a skirt round legs.*
-7. **A frame waits for its shaders, and the page never does.** Until what a frame wears is compiled, the picture before it
-   stays, or the look its shading names with `until`. A replaced shading is worn until its heir compiles. The frame is
-   drawn again, unasked, once what stood in need not.
-   What does hold the page is an upload: textures handed over all at once are copied all at once.
-8. **The picture is linear light until the last pass**, in half floats and four samples. Alpha leaves the canvas
-   multiplied, so the page behind shows through edges and glow. A page blends as sRGB, which darkens a veil: it is
-   given what the light comes to over black. *Beat: being told the page's colour, which tints every edge where the page is
-   a gradient.*
-9. **Refused in words.** A mesh whose arrays disagree, a value a shading never declared, a format the GPU lacks: a
-   `ScenaError` names the thing and the numbers. A mesh not held is only left out, as a model still arriving is ordinary, and
-   `missing` lists it.
+1. **WebGL2, without an engine.** Browsers and desktop web views support it. *Rejected: WebGPU, which some desktop web views
+   lack; an interface for it would go in `gpu`, and none is written yet. Rejected: three.js, whose materials and scene graph
+   would have to be worked around to use a game's own shading.*
+2. **Resources are added once; each frame is described in full.** Meshes, keys, textures and shadings are added by name.
+   *Rejected: a scene graph, where the picture depends on every earlier change and the caller keeps its state twice.*
+3. **Changes are detected by reference.** A caller does not modify a frame or anything in it. The shadow map and occlusion are
+   redrawn only when something they are drawn from changes: the camera, the key light, a mesh's shape, pose or transform, a
+   triangle range, a cutout or the canvas size. A material is uploaded only when it is a new object. *Rejected: dirty flags,
+   which callers forget to set.*
+4. **A shading is two functions**: `surface` describes the surface and `shade` lights it. Scena writes the rest of the shader,
+   and compiler errors give the line in the author's text. The shadow pass is skipped if no shading in the frame calls
+   `reaches`. The occlusion pass is skipped if none calls `closed` and the outline draws no inner lines, which come from the
+   same pass. *Rejected: a full fragment shader per shading, which would repeat the shadow, coverage and highlight code and
+   break when Scena changes.* A shading that needs its own pass waits for step 5.
+5. **Mesh arrays are not converted.** The vertex shader applies the mesh's space as a matrix. If that matrix mirrors, the
+   winding and the tangents' handedness are flipped too.
+6. **Transparency uses multisample coverage.** Alpha sets how many of a pixel's four samples are drawn. Dithering over 2 by 2
+   pixels gives 17 steps, and no draw needs sorting. *Rejected: sorting parts, which fails for hair and for a skirt around
+   legs.*
+7. **A frame waits for its shaders without blocking the page.** Until they compile, the previous picture stays, or the shading
+   named by `until` is used. A replaced shading stays in use until the new one compiles, and the frame is then drawn again
+   automatically. Two things do block: a browser without `KHR_parallel_shader_compile` finishes one program at a time, and
+   textures passed together are copied together.
+8. **Colour stays linear until the last pass**, in half-float buffers with up to four samples. The canvas output is
+   premultiplied, so the page shows through edges and bloom. Browsers blend in sRGB, which would darken transparent areas, so
+   Scena outputs the colour the light would have over black. *Rejected: asking for the page's colour, which tints edges when
+   the background is a gradient.*
+9. **Errors are explained.** Arrays of the wrong length, an undeclared value or a format the GPU lacks throw a `ScenaError`
+   with the name and the numbers. A missing mesh is only skipped, because models often arrive late; `missing` lists it.
 10. **No dependency at run time.** Development uses Vite, Vitest and Playwright's Chromium.
-11. **A payload is laid as the GPU takes it** ([WIRE](WIRE.md)). *Beat: glTF, whose JSON and accessors are parsed and
-    whose textures are PNG; right for a file to share, slow for a program talking to its own window.*
-12. **A light stands with the eye.** A model is turned to be looked at, so its key stays where the viewer left it. A caller
-    whose light stands in the world turns it by each frame's view. *Beat: a light in the world, which leaves the side turned
-    to the eye dark.*
+11. **The payload matches the GPU's layout** ([WIRE](WIRE.md)). *Rejected: glTF, which needs its JSON and accessors parsed and
+    its PNG textures decoded. It suits shared files; it is slow between a program and its own window.*
+12. **Lights are fixed to the camera.** People turn the model to look at it, so the light stays where it was on screen. A
+    caller that wants a light fixed in the world transforms it by each frame's view matrix. *Rejected: world-fixed lights by
+    default, which leave the side facing the camera dark.*
+13. **Scena has no built-in lighting style.** It provides normals, lights, shadow, coverage and outlines, and has no material
+    types. A caller writes one shading per kind of material and shares GLSL between them as strings. *Rejected: one large
+    shader with an option for each game's features, which grows with every game and fits none.*
+14. **An effect over any shading is a layer**, compiled with the shading into one shader. A layer can change the surface
+    before lighting and the colour after it. Scena renames a layer's identifiers so they cannot clash; only `facts` are
+    shared. A combination compiles only when it is added. *Rejected: writing the effect into each game's shading. Rejected: a
+    pass over the finished picture, which has neither surface nor light and shades each pixel twice. Rejected: a node editor,
+    a second way to write the same GLSL.*
+15. **A shading can colour its outline per pixel**, because some games store outline colour by region. It is an optional
+    function, and a shading without it uses the shared outline program. *Rejected: a colour per draw, which cannot vary inside
+    a draw.*
 
-13. **Scena has no lighting style.** It knows normals, light, shadow, coverage and lines, and no word for a material. A
-    game's look is its caller's file, one shading for each kind of material it has, and text they have in common is a
-    string they share. *Beat: one large shader with a setting for each thing some game does, which grows with every game
-    and is right for none.*
-14. **What lies over any look is a layer**, written once and joined to a look as one shader. A layer changes the surface
-    before light meets it, and the light after. Each name of a layer's is its own, by rewriting its text, and `facts` are
-    the one thing a look tells it. Only a join that is asked for compiles. *Beat: a finish in each look, written again for
-    each game. Beat: a pass over the finished picture, which has neither the surface nor the light, and costs the pixel
-    twice. Beat: a node editor, whose graph is a second language for the same text.*
-15. **A look may colour its own line**, by the texel, as some games keep a line's colour by region. It is one more function,
-    with a program only where one is written. *Beat: a colour a draw, which cannot follow a region inside it.*
+## Plan
 
-## Steps
+1. **The library**: the interface, the passes, one built-in shading, the flat view, the payload. *Done.*
+2. **Tested on its own**: a playground, picture tests in a software renderer, and a benchmark. *Done.*
+3. **Real games' shading, tried outside this repository.** Shadings for two games on two engines needed layers and a per-pixel
+   outline colour, which were added. The results have not been compared with the games. *Done.*
+4. **Used by a program.** Timbre, a mod manager, draws its models with Scena. That version is not released yet. *Done.*
+5. **Shadings with their own passes**, once two games need one: hair drawn over eyes, stencilled eyebrows, blurred skin.
+6. **Texture arrays**, for materials whose mask picks among more textures than the 11 a shading may read.
 
-1. **The library**: the contract, the passes, one plain look, the flat view, the payload. *Stands.*
-2. **Tried without a program round it**: the playground, picture tests in a software renderer, a bench. *Stands.*
-3. **Games' looks written as shadings.** Two games on two engines are written outside this repository; one is held to the
-   picture of the program Scena came from. They asked for layers and the line's colour, and no more. Neither is yet held
-   to pictures of its game.
-4. **The program Scena came from draws with it**, and its own viewer is deleted.
-5. **A look with passes of its own**, once two games' looks need one: hair over eyes, a stencilled brow, a blurred skin.
-6. **An array of textures read as one**, where a mask picks among several and eleven are too few. A second game's
-   materials keep one such picture a region; its look is written without them.
-
-Wanted after those, in no order: soft cloth and jiggle fed as shape keys written each step, a clip's playback as a helper
-beside `controls`, environment light, side-by-side views of one model in one context, WebGPU.
+Also wanted, in no order: cloth and soft-body motion written as shape keys each step, an animation helper beside `controls`,
+environment light, several views of one model in one context, WebGPU.

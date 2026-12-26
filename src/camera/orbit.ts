@@ -3,80 +3,80 @@ import { centreOf, reachOf, type Box } from "../math/box.ts";
 import type { Mat4 } from "../math/matrix.ts";
 import { cross, dot, plus, scaled, unit, type Vec3 } from "../math/vector.ts";
 
-/** A camera turning about a point, in Scena's space: Z up, facing +Y. Every function here answers a new one. */
+/** A camera orbiting a point, in Scena's space: Z up, facing +Y. The functions here return a new orbit. */
 export type Orbit = {
-  /** Round the up axis, in radians: a quarter turn is the front. */
+  /** Angle around the up axis, in radians. π/2 is the front. */
   readonly azimuth: number;
-  /** Above the horizon, in radians, held short of the poles. */
+  /** Angle above the horizon, in radians, limited just short of the poles. */
   readonly elevation: number;
-  /** 1 as framed, less nearer. */
+  /** 1 as framed; smaller is nearer. */
   readonly distance: number;
-  /** What it looks at. */
+  /** The point it looks at. */
   readonly target: Vec3;
-  /** How far it stands at a distance of 1. */
+  /** Its distance from the target when `distance` is 1. */
   readonly away: number;
 };
 
-/** A size, in any one unit. */
+/** A size, in any unit. */
 export type Size = { readonly width: number; readonly height: number };
 
-/** The azimuths a model is seen from. */
+/** Azimuths for common views. */
 export const FRONT = Math.PI / 2;
 export const THREE_QUARTER = FRONT + 0.35;
 export const SIDE = FRONT + Math.PI / 2;
 export const BACK = FRONT + Math.PI;
 
-/** How much is seen from the bottom of a view to its top, in radians. */
+/** The vertical field of view, in radians. */
 export const FIELD = Math.PI / 4;
 const HALF = Math.tan(FIELD / 2);
 const LEVEL = 0.18;
-// At the pole the up axis and the view are one line.
+// At the pole the up axis and the view direction are parallel.
 const POLE = Math.PI / 2 - 0.01;
 const NEAREST = 0.25;
 const FARTHEST = 8;
 const ROOM = 1.06;
 
-/** `box` seen from the front, as large as `free` allows: a part of a view of size `view`, or all of it. */
+/** Frame `box` from the front, as large as fits in `free`, a part of the view or all of it. */
 export function frame(box: Box, view: Size, free: Size = view): Orbit {
   const angle = { azimuth: FRONT, elevation: LEVEL };
   return { ...angle, distance: 1, target: centreOf(box), away: awayFor(box, angle, view, free) };
 }
 
-/** The same angle on another box. */
+/** Frame another box from the same angle. */
 export function focus(orbit: Orbit, box: Box, view: Size, free: Size = view): Orbit {
   return { ...orbit, distance: 1, target: centreOf(box), away: awayFor(box, orbit, view, free) };
 }
 
-/** The same place seen from `azimuth`, level again. */
+/** The same target seen from `azimuth`, at the default elevation. */
 export function facing(orbit: Orbit, azimuth: number): Orbit {
   return { ...orbit, azimuth, elevation: LEVEL };
 }
 
-/** Turned about its middle, by radians round and up. */
+/** Turn by these angles, in radians. */
 export function turn(orbit: Orbit, azimuth: number, elevation: number): Orbit {
   return { ...orbit, azimuth: orbit.azimuth + azimuth, elevation: clamp(orbit.elevation + elevation, -POLE, POLE) };
 }
 
-/** Nearer where `by` is under 1, farther where it is over. */
+/** Multiply the distance by `by`, within limits. */
 export function zoom(orbit: Orbit, by: number): Orbit {
   return { ...orbit, distance: clamp(orbit.distance * by, NEAREST, FARTHEST) };
 }
 
-/** Slide what it looks at across the view, by pixels of a view `height` tall: the model follows a drag. */
+/** Move the target across the view by pixels, in a view `height` pixels tall. */
 export function pan(orbit: Orbit, right: number, down: number, height: number): Orbit {
   const each = (2 * HALF * orbit.away * orbit.distance) / Math.max(height, 1);
   const [aside, above] = axesOf(orbit);
   return { ...orbit, target: plus(orbit.target, plus(scaled(aside, -right * each), scaled(above, down * each))) };
 }
 
-/** Where it stands. */
+/** The camera's position. */
 export function eyeOf(orbit: Orbit): Vec3 {
   return plus(orbit.target, scaled(ahead(orbit), -orbit.away * orbit.distance));
 }
 
 /**
- * The camera of `orbit` on a view of `aspect`, wide over tall. `whole` is the box of all that is drawn, so nothing past
- * what is framed is cut off, and `shift` moves the picture across the view in halves of it.
+ * The camera for `orbit` at this aspect ratio. `whole` is the box around everything drawn, so nothing is clipped.
+ * `shift` moves the picture, in halves of the view.
  */
 export function camera(orbit: Orbit, aspect: number, whole: Box, shift: readonly [number, number] = [0, 0]): Camera {
   return { view: viewOf(orbit), projection: projectionOf(orbit, aspect, whole, shift) };
@@ -99,14 +99,14 @@ function projectionOf(orbit: Orbit, aspect: number, whole: Box, [x, y]: readonly
   const middle = centreOf(whole);
   const off = Math.hypot(middle[0] - orbit.target[0], middle[1] - orbit.target[1], middle[2] - orbit.target[2]);
   const far = away + off + reachOf(whole) * 2;
-  // Past 1 to 500 the depth buffer is too coarse to keep the outline behind the model.
+  // Past a ratio of 1 to 500 the depth buffer is too coarse to keep the outline behind the model.
   const near = Math.max(away * 0.01, far / 500, 1e-4);
   const tall = 1 / HALF;
   const range = 1 / (near - far);
   return new Float32Array([tall / Math.max(aspect, 1e-6), 0, 0, 0, 0, tall, 0, 0, -x, -y, (near + far) * range, -1, 0, 0, near * far * range * 2, 0]);
 }
 
-/** How far off every corner of `box` is in view from this angle, with a little room round it. */
+/** The distance at which every corner of `box` is in view from this angle, with a small margin. */
 function awayFor(box: Box, angle: Pick<Orbit, "azimuth" | "elevation">, view: Size, free: Size): number {
   const [right, up] = axesOf(angle);
   const back = scaled(ahead(angle), -1);

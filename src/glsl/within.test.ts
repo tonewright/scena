@@ -7,8 +7,8 @@ const film = layer({ name: "film", textures: ["wave"], values: { deep: "float" }
 
 const read = (surface: string) => textWithin({ ...film, surface }, surface);
 
-describe("a layer's text beside a look's", () => {
-  it("names what it declares and what it reads as its own within it, and leaves Scena's words and its lines", () => {
+describe("a layer's text beside a shading's", () => {
+  it("gets its own names for what it declares and reads, and keeps Scena's names and its line numbers", () => {
     expect(read(`// wave and swell are its own
 const float TIGHT = 4.0;
 float swell(vec2 at) { return texture(wave, at).r * TIGHT; }
@@ -22,7 +22,7 @@ void film_surface(inout Surface s, Light l) {
 }`);
   });
 
-  it("keeps a struct's members, which are read behind a dot, whatever else is called so", () => {
+  it("keeps the names of a struct's members, even if something else has the same name", () => {
     expect(read("struct Place { vec2 at; float wave; Bead bead; };\nstruct Bead { float round; };\nfloat bead(Place p) { return p.wave + p.bead.round; }"))
       .toBe("struct film_Place { vec2 at; float wave; film_Bead bead; };\nstruct film_Bead { float round; };\nfloat film_bead(film_Place p) { return p.wave + p.bead.round; }");
   });

@@ -17,7 +17,7 @@ void main() {
   picked = id;
 }`;
 
-/** Which draw is under a pixel: every draw's number, drawn into one pixel. */
+/** Finds the draw under a pixel, by drawing every draw's number into a one-pixel target. */
 export class Picker implements Pass {
   readonly programs: readonly Program[];
   private readonly program: Program;
@@ -34,11 +34,11 @@ export class Picker implements Pass {
     this.target = targetOf(gpu, this.colour, this.depth);
   }
 
-  /** The `id` of the front draw at a pixel of the drawing buffer, from its bottom left; null for none. */
+  /** The `id` of the front draw at a pixel of the drawing buffer, from its bottom left; null if there is none. */
   pick({ items, width, height }: Stage, textures: Textures, x: number, y: number): Promise<number | null> {
     const { gl } = this.gpu;
     this.gpu.onto(this.target, 1, 1);
-    // A viewport may begin outside its target: this one lands the pixel asked for in the only one there is.
+    // A viewport may start outside its target. This one puts the requested pixel on the only pixel there is.
     gl.viewport(-x, -y, width, height);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);

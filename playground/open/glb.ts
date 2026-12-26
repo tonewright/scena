@@ -24,7 +24,7 @@ type Document = {
 const NUMBERS = { 5120: Int8Array, 5121: Uint8Array, 5122: Int16Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array } as const;
 const EACH: Readonly<Record<string, number>> = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 };
 
-/** A binary glTF file at rest: its meshes where its nodes put them, their base colours and normal maps. */
+/** Opens a binary glTF file at rest: meshes placed by their nodes, base colours and normal maps. */
 export const glb: Opener = async (bytes) => {
   const { document, binary } = chunksOf(bytes);
   if (document.extensionsRequired?.length) throw new Error(`This file needs ${document.extensionsRequired.join(", ")}, which the playground does not read.`);
@@ -66,7 +66,7 @@ export const glb: Opener = async (bytes) => {
   const walk = (at: number, above: Mat4) => {
     const node = document.nodes![at];
     const place = multiply(above, placeOf(node));
-    // Where a skin moves it, the node it hangs from does not.
+    // A skinned mesh ignores its node's transform.
     if (node.mesh !== undefined) for (const part of primitives[node.mesh]) parts.push({ ...part, place: node.skin === undefined ? place : undefined });
     for (const child of node.children ?? []) walk(child, place);
   };
@@ -104,7 +104,7 @@ function viewed(document: Document, binary: Uint8Array, at: number): Uint8Array 
 
 type Reader = (accessor: number, each: number) => ArrayLike<number> & Iterable<number>;
 
-/** Reads an accessor as its numbers, those stored as shares of one brought to one. */
+/** Reads an accessor as numbers, with normalized integers converted to 0 to 1. */
 function readerOf(document: Document, binary: Uint8Array): Reader {
   return (at, each) => {
     const { bufferView, byteOffset = 0, componentType, normalized, count, type, sparse } = document.accessors![at];
@@ -115,7 +115,7 @@ function readerOf(document: Document, binary: Uint8Array): Reader {
     const stride = document.bufferViews![bufferView].byteStride ?? EACH[type] * size;
     const most = normalized ? 2 ** (size * 8 - (componentType % 2 === 0 ? 1 : 0)) - 1 : 1;
     const out = componentType === 5126 || normalized ? new Float32Array(count * each) : new Uint32Array(count * each);
-    // Copied out of the file, whose strides and offsets a typed array cannot always start on.
+    // Copied, because a typed array cannot start at every offset a file may use.
     const one = new Uint8Array(each * size);
     const numbers = new Numbers(one.buffer);
     for (let i = 0; i < count; i++) {

@@ -4,7 +4,7 @@ import { GLTF, SCENA, type Space } from "./mesh.ts";
 import { apply, IDENTITY, mirrors } from "../math/matrix.ts";
 import { standing, stood } from "./stands.ts";
 
-it("a mesh of any space stands up, facing the front, mirrored only where its hand is the other", () => {
+it("a mesh in any space is turned upright and to the front, and mirrored only if its handedness differs", () => {
   expect(standing(SCENA)).toEqual(IDENTITY);
   const left: Space = { up: "+y", facing: "-z", hand: "left", winding: "cw" };
   for (const [space, up, facing, side] of [[GLTF, [0, 1, 0], [0, 0, 1], 1], [left, [0, 1, 0], [0, 0, -1], -1]] as const) {

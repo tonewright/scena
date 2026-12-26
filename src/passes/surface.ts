@@ -12,7 +12,10 @@ import { BLOCKS, UNITS } from "../glsl/units.ts";
 import { SHELL, SHELL_NEEDS } from "../glsl/shell.ts";
 import { drawEach, type Item, type Stage } from "./stage.ts";
 
-/** One shading on the GPU: its program, that of its line where it needs one, a slot a material that wears it, and its values for the frame. */
+/**
+ * One shading on the GPU: its program, a second one for its outline if it needs it, a slot per material, and its values
+ * for the frame.
+ */
 class Look {
   readonly program: Program;
   readonly line: Program | null;
@@ -20,11 +23,11 @@ class Look {
   readonly slots: Slots<Material>;
   readonly reaches: boolean;
   readonly closed: boolean;
-  /** Another of its name is held, and this one is worn until that one is ready. */
+  /** A newer shading has this name, and this one is used until that one has compiled. */
   replaced = false;
   private readonly whole: { layout: Layout; words: Words; buffer: WebGLBuffer; sent: readonly (Values | undefined)[] | null } | null;
 
-  /** `before` is the shading of the same name it takes the place of, worn until this one is ready. */
+  /** `before` is the shading of the same name that this one replaces, used until this one has compiled. */
   constructor(private readonly gpu: Gpu, readonly shading: Shading, public before: Look | null) {
     const { name, textures, layers } = shading;
     const layout = layoutOf(kindsOf(shading, "values"), MATERIAL_HEAD);
@@ -38,7 +41,7 @@ class Look {
     this.line = !colours(shading) ? null : gpu.compile({ name: `The outline of the shading ${name}`, vertex: LINE, fragment: fragmentOf(shading, "outline"), samplers, parts: sourcesOf(shading) });
     this.programs = this.line ? [this.program, this.line] : [this.program];
     this.slots = new Slots(gpu, layout.words, (material, into, from) => {
-      // One made for another shading, or for the heir this one is worn in place of, is read as far as it fits.
+      // A material made for another shading, or for the replacement that is still compiling, is read as far as it fits.
       const own = material.shading === name && !this.replaced;
       if (own) for (const one of Object.keys(material.textures ?? {})) if (!textures.includes(one)) throw new ScenaError(`The shading ${name} declares no texture ${one}.`);
       const [r, g, b] = material.colour ?? [1, 1, 1];
@@ -48,12 +51,12 @@ class Look {
     this.whole = wide.words > 0 ? { layout: wide, words: wordsOf(wide.words), buffer: gpu.gl.createBuffer(), sent: null } : null;
   }
 
-  /** Whether it can draw, its line too; throws why where it never will. */
+  /** Whether it can draw, its outline too. Throws if it failed to compile. */
   isReady(): boolean {
     return areAllReady(this.programs);
   }
 
-  /** Bind a material's values and textures; which of its textures are held, as `scena_worn` has them. */
+  /** Bind a material's values and textures. Returns which textures exist, as bits of `scena_worn`. */
   wear(textures: Textures, material: Material): number {
     this.slots.bind(BLOCKS.material, material);
     let worn = 0;
@@ -64,7 +67,7 @@ class Look {
     return worn;
   }
 
-  /** Send the frame's values where they are others than the last. */
+  /** Upload the frame's values if they are a different object from the last. */
   light(scene: Frame["scene"]): void {
     if (!this.whole) return;
     const { gl } = this.gpu;
@@ -83,7 +86,7 @@ class Look {
     }
   }
 
-  /** Point what is drawn next at the frame's values. */
+  /** Bind the frame's values for the next draws. */
   lit(): void {
     if (this.whole) this.gpu.gl.bindBufferBase(this.gpu.gl.UNIFORM_BUFFER, BLOCKS.scene, this.whole.buffer);
   }
@@ -98,23 +101,23 @@ class Look {
 
 const LINE = vertexOf(SHELL, SHELL_NEEDS);
 
-/** The shadings held, and the pass that draws a frame in them. */
+/** The shadings, and the pass that draws a frame with them. */
 export class Surfaces {
   private readonly looks = new Map<string, Look>();
   private readonly stoodIn = new Set<string>();
 
   constructor(private readonly gpu: Gpu) {}
 
-  /** Whether a shading the last frame was drawn without, in what stands in for it, can draw by now. */
+  /** Whether a shading that the last frame used a substitute for has now compiled. */
   hasHeir(): boolean {
     return [...this.stoodIn].some((name) => this.has(name) && hasCompiled(this.look(name)));
   }
 
-  /** Hold `shading` by its name and start it compiling. One of that name goes on being worn until this one is ready. */
+  /** Add `shading` by name and start compiling it. A compiled one of that name is used until this one is ready. */
   hold(shading: Shading): void {
     const was = this.looks.get(shading.name);
     const worn = was && hasCompiled(was) ? was : (was?.before ?? null);
-    // Made first: one that is refused leaves what was held as it was.
+    // Created first, so that if it throws nothing has changed.
     const next = new Look(this.gpu, shading, worn);
     if (was && was !== worn) {
       was.before = null;
@@ -132,21 +135,21 @@ export class Surfaces {
     return this.looks.has(name);
   }
 
-  /** Why each shading that never will draw does not. */
+  /** The error of each shading that failed to compile. */
   *failures(): Iterable<ScenaError> {
     for (const { programs } of this.looks.values()) {
-      // The first alone, as both programs read the same text.
+      // Only the first, because both programs have the same text.
       const failed = programs.find((one) => one.failed)?.failed;
       if (failed) yield failed;
     }
   }
 
-  /** Whether the shading `name` can draw; throws why where it does not compile. */
+  /** Whether the shading `name` can draw. Throws if it failed to compile. */
   isReady(name: string): boolean {
     return this.look(name).isReady();
   }
 
-  /** What `frame` asks of the other passes; null while a shading it wears is still compiling. */
+  /** Which of the other passes `frame` reads; null while a shading it uses is still compiling. */
   reads({ frame: { draws, show } }: Pick<Stage, "frame">): { reaches: boolean; closed: boolean } | null {
     let [reaches, closed] = [false, false];
     this.stoodIn.clear();
@@ -177,7 +180,10 @@ export class Surfaces {
     }
   }
 
-  /** The line of each of `items` whose shading has a program for it, for `each` to set. Answers the rest. */
+  /**
+   * Draw the outline of each item whose shading has a program for it; `each` sets its uniforms. Returns the other
+   * items.
+   */
   outline(items: readonly Item[], textures: Textures, each: (program: Program, item: Item) => void): readonly Item[] {
     if (![...this.looks.values()].some((look) => look.line ?? look.before?.line)) return items;
     const plain: Item[] = [];
@@ -196,7 +202,7 @@ export class Surfaces {
     return plain;
   }
 
-  /** A frame is drawn: let go of the materials it did not wear, and of what was worn until an heir was ready. */
+  /** Call after a frame: frees the materials it did not use, and replaced shadings whose replacement has compiled. */
   sweep(): void {
     for (const look of this.looks.values()) {
       for (const one of [look, look.before]) one?.slots.sweep();
@@ -212,7 +218,7 @@ export class Surfaces {
     this.looks.clear();
   }
 
-  /** The draws in order, cut where the shading changes, each one's material in its slot. */
+  /** The draws in order, split where the shading changes, each material in its slot. */
   private runsOf(items: readonly Item[]): { look: Look; of: Item[] }[] {
     const runs: { look: Look; of: Item[] }[] = [];
     for (const item of items) {
@@ -226,7 +232,9 @@ export class Surfaces {
     return runs;
   }
 
-  /** What a draw that asks for `name` wears now: it, what it replaced, or what it said to wear until it is ready. */
+  /**
+   * The shading to use for a draw that asks for `name`: that one, the one it replaces, or the one its `until` names.
+   */
   private worn(name: string, asked: readonly string[] = []): Look | null {
     const look = this.look(name);
     if (hasCompiled(look)) return look;
@@ -239,7 +247,7 @@ export class Surfaces {
 
   private look(name: string): Look {
     const look = this.looks.get(name);
-    if (!look) throw new ScenaError(`No shading is held as ${name}: hand it to the viewer first.`);
+    if (!look) throw new ScenaError(`The viewer has no shading named ${name}: add it with viewer.shading first.`);
     return look;
   }
 }

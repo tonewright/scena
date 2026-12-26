@@ -1,10 +1,10 @@
 import type { Vec3 } from "../math/vector.ts";
 import { ScenaError } from "./error.ts";
 
-/** What one value a shading reads is, by its GLSL name. */
+/** The GLSL type of one value. */
 export type Single = "float" | "int" | "vec2" | "vec3" | "vec4" | "ivec2" | "ivec3" | "ivec4" | "mat4";
 
-/** One value, or a row of them: `vec4[48]`. */
+/** A GLSL type, or an array of one: `vec4[48]`. */
 export type Kind = Single | `${Single}[${number}]`;
 
 /** The values a shading declares, by name. */
@@ -12,73 +12,73 @@ export type Kinds = Readonly<Record<string, Kind>>;
 
 type Given<K extends Kind> = K extends "float" | "int" ? number : ArrayLike<number>;
 
-/** Values as a caller gives them: a number for a `float` or an `int`, a list for the rest. */
+/** Values as a caller passes them: a number for `float` and `int`, an array for the rest. */
 export type Values = Readonly<Record<string, number | ArrayLike<number>>>;
 
-/** Whether a base colour's alpha is ignored, says where the part has holes, or says how much of it is there. */
+/** How the base colour's alpha is used: ignored, as a cutout, or as opacity. */
 export type Coverage = "solid" | "cutout" | "blend";
 
-/** What one draw wears. Never written again once a frame holds it: one that changes is another object. */
+/** What a draw is drawn with. Do not change one a frame has used; make a new object. */
 export type Material = {
   /** The shading's name. */
   readonly shading: string;
   /** The base colour's texture. */
   readonly base?: string;
-  /** Linear light, times the base colour; white where left out. */
+  /** Multiplied with the base colour, in linear light. White by default. */
   readonly colour?: Vec3;
-  /** `solid` where left out. */
+  /** `solid` by default. */
   readonly coverage?: Coverage;
-  /** The alpha a `cutout` begins at, 0.5 where left out. */
+  /** The alpha at a cutout's edge, 0.5 by default. */
   readonly cutoff?: number;
-  /** A texture whose red says where the part is, usually held with `keep`. */
+  /** A mask texture: its red channel is 1 where the part exists. Usually added with `keep`. */
   readonly cut?: string;
-  /** How much of it is there, 1 where left out. */
+  /** Opacity, 1 by default. */
   readonly opacity?: number;
-  /** The shading's textures, each the name one is held by. */
+  /** The names of the textures for the shading's samplers. */
   readonly textures?: Readonly<Record<string, string | undefined>>;
   readonly values?: Values;
 };
 
-/** What a look says of a pixel to whoever comes after, by name: a value of one kind, never a row. */
+/** Values `surface` passes to later functions and to layers, by name. No arrays. */
 export type Facts = Readonly<Record<string, Single>>;
 
-/** What a look and a layer both are told: the names they read, and their GLSL. */
+/** What a shading and a layer both declare: the names they read, and their GLSL. */
 type Written<T extends string, V extends Kinds, S extends Kinds> = {
-  /** What a material calls it. */
+  /** The name materials use. */
   readonly name: string;
-  /** Textures it reads, each a `sampler2D` of its name, with `has_<name>` beside it. */
+  /** Texture names. Each becomes a `sampler2D`, with `has_<name>` beside it. */
   readonly textures?: readonly T[];
-  /** What a material sets, read as `material.<name>`; one not set is zero. */
+  /** Set by a material, read as `material.<name>`; zero if not set. */
   readonly values?: V;
-  /** What a frame sets for every draw, read as `scene.<name>`. */
+  /** Set once per frame, read as `scene.<name>`. */
   readonly scene?: S;
-  /** What `surface` tells the functions after it, a look's to its layers too: `facts.<name>`, zero until it is set. */
+  /** Set by `surface`, read by later functions and layers as `facts.<name>`; zero until set. */
   readonly facts?: Facts;
-  /** `void surface(inout Surface s, Light l)`: what is there. */
+  /** `void surface(inout Surface s, Light l)`: changes the surface before lighting. */
   readonly surface?: string;
 };
 
-/** What `shading` is told. */
+/** What `shading` takes. */
 export type Recipe<T extends string, V extends Kinds, S extends Kinds> = Written<T, V, S> & {
-  /** `vec3 shade(Surface s, Light l)`: how light meets it, in linear light. */
+  /** `vec3 shade(Surface s, Light l)`: returns the lit colour, in linear light. */
   readonly shade: string;
-  /** `vec3 outline(Surface s, vec3 line)`: the colour of the line round it, where `line` is what the frame says. */
+  /** `vec3 outline(Surface s, vec3 line)`: returns the outline's colour. `line` is the colour the frame or draw sets. */
   readonly outline?: string;
-  /** The shading worn while this one compiles; without one held, the frame waits. */
+  /** A shading to use while this one compiles. If the viewer does not have it, the frame waits. */
   readonly until?: string;
 };
 
-/** What `layer` is told: `surface`, `shade` or both. */
+/** What `layer` takes: `surface`, `shade` or both. */
 export type LayerRecipe<T extends string, V extends Kinds, S extends Kinds> = Written<T, V, S> & {
-  /** `vec3 shade(Surface s, Light l, vec3 under)`: the light a pixel sends back, over what is under it. */
+  /** `vec3 shade(Surface s, Light l, vec3 under)`: returns the colour, given the colour under this layer. */
   readonly shade?: string;
 };
 
-/** What is laid over any look: a film of oil, a cut, a glow. */
+/** An effect that goes over any shading. */
 export type Layer<N extends string = string, T extends string = string, V extends Kinds = Kinds, S extends Kinds = Kinds> = Omit<Base<T, V, S>, "name"> & {
   readonly name: N;
   readonly shade: string | null;
-  /** Its values for a whole frame, for `Frame.scene`, whatever it is laid on. */
+  /** Values for `Frame.scene`, under this layer's name. */
   lit(values: Setting<S>): Values;
 };
 
@@ -91,18 +91,18 @@ type Base<T extends string, V extends Kinds, S extends Kinds> = {
   readonly surface: string | null;
 };
 
-/** A look: what it reads, how it shades, and `material` to wear it by. */
+/** A shading, and `material` to make materials for it. */
 export type Shading<T extends string = string, V extends Kinds = Kinds, S extends Kinds = Kinds, L extends Layer = Layer> = Base<T, V, S> & {
   readonly shade: string;
   readonly outline: string | null;
   readonly until: string | null;
-  /** The name it was first made by: its own, or that of the look its layers lie on. */
+  /** The base shading's name, without its layers. */
   readonly look: string;
-  /** Laid over it, the first undermost. */
+  /** Its layers, lowest first. */
   readonly layers: readonly L[];
-  /** A material that wears it, its textures and values checked as it is typed, and each layer's by the layer's name. */
+  /** Make a material. Textures and values are type-checked. A layer's go under the layer's name. */
   material(worn?: Worn<T, V>, layers?: Over<L>): Material;
-  /** Its values for a whole frame, for `Frame.scene`, whatever is laid over it. */
+  /** Values for `Frame.scene`, under the name in `look`. */
   lit(values: Setting<S>): Values;
 };
 
@@ -110,22 +110,25 @@ type Dressed = Pick<Material, "textures" | "values">;
 type Over<L extends Layer> = [L] extends [never] ? Readonly<Record<string, never>> : { readonly [One in L as One["name"]]?: Pick<Worn<One["textures"][number], One["values"]>, "textures" | "values"> };
 type Setting<K extends Kinds> = { readonly [Name in keyof K]?: Given<K[Name]> };
 
-/** A material without its shading's name, held to what that shading declares. */
+/** A material's fields, limited to what its shading declares. */
 export type Worn<T extends string, V extends Kinds> = Omit<Material, "shading" | "textures" | "values"> & {
   readonly textures?: { readonly [K in T]?: string };
   readonly values?: Setting<V>;
 };
 
-/** The most textures a shading may read, its layers' among them: WebGL2 promises sixteen, and the viewer binds five of its own. */
+/** The most textures a shading and its layers may read. WebGL2 guarantees 16, and the viewer uses 5. */
 export const MOST_TEXTURES = 11;
 
 const NAME = /^[a-z][a-z0-9_]*$/;
-/** With no `_`, or two layers' names could come to one; the rest begin what GLSL or Scena keeps for itself. */
+/**
+ * Without `_`, so that two layers' renamed identifiers cannot clash; the excluded words are prefixes GLSL or Scena
+ * reserves.
+ */
 const LAYER = /^(?!(?:gl|webgl|has|scena)$)[a-z][a-z0-9]*$/;
 const TAKEN = new Set(["material", "scene", "facts", "surface", "shade", "outline", "reaches", "closed", "mapped", "to_eye", "to_eye_direction", "srgb_to_linear", "linear_to_srgb"]);
 const KIND = /^(float|int|i?vec[234]|mat4)(\[[1-9]\d*\])?$/;
 
-/** Make a shading. Refused at once, by name, where a name or a kind cannot be read or there are too many textures. */
+/** Make a shading. Throws a `ScenaError` for an invalid name or type, or too many textures. */
 export function shading<const T extends string = never, const V extends Kinds = Record<never, Kind>, const S extends Kinds = Record<never, Kind>>(recipe: Recipe<T, V, S>): Shading<T, V, S, never> {
   const { shade, outline = null, until = null } = recipe;
   const { base, refuse } = checked("shading", recipe);
@@ -134,7 +137,7 @@ export function shading<const T extends string = never, const V extends Kinds = 
   return worn({ ...base, shade, outline, until, look: recipe.name, layers: [] });
 }
 
-/** Make a layer, for `layered` to lay over a look. Refused as a shading is. */
+/** Make a layer for `layered`. Throws as `shading` does. */
 export function layer<const N extends string, const T extends string = never, const V extends Kinds = Record<never, Kind>, const S extends Kinds = Record<never, Kind>>(recipe: LayerRecipe<T, V, S> & { readonly name: N }): Layer<N, T, V, S> {
   const { name, shade = null } = recipe;
   const { base, refuse } = checked("layer", recipe);
@@ -145,9 +148,8 @@ export function layer<const N extends string, const T extends string = never, co
 }
 
 /**
- * `look` with `layers` over it, the first undermost: a shading of its own, named `look+layer`, to be held like any other.
- * Until it compiles the look alone is worn, where that is held. What each layer names is its own, whatever the look or
- * another calls theirs; only facts are shared.
+ * A new shading: `look` with `layers` over it, lowest first, named `look+layer`. While it compiles, `look` is used if
+ * the viewer has it. Each layer's names are separate; only facts are shared.
  */
 export function layered<T extends string, V extends Kinds, S extends Kinds, K extends Layer, const L extends readonly Layer[]>(look: Shading<T, V, S, K>, ...layers: L): Shading<T, V, S, K | L[number]>;
 export function layered<const L extends readonly Layer[]>(look: Shading, ...layers: L): Shading<string, Kinds, Kinds, Layer | L[number]>;
@@ -175,7 +177,7 @@ export function layered(look: Shading, ...over: readonly Layer[]): Shading {
   return worn({ ...look, name: names.join("+"), textures, facts, until: look.name, layers });
 }
 
-/** What a layer's own name is among those of the look it lies on. */
+/** What a layer's own name becomes in the combined shader. */
 export function within({ name }: Pick<Layer, "name">, own: string): string {
   return `${name}_${own}`;
 }

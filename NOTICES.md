@@ -1,16 +1,16 @@
 # Notices
 
-**Status:** built, 2026-12-25. The work of others Scena is built with, and what a program that ships it carries.
+**Status:** built, 2026-12-26. Third-party work Scena uses, and what a program that ships it must include.
 
 Scena itself is [GPL-3.0-or-later](LICENSE), Copyright 2026 stringwright.
 
-The page's part has no dependency, so a program that ships it carries Scena's notice alone.
+The browser library has no dependencies, so a program that ships it needs only Scena's own notice.
 
 | Crate, for `scena-wire` | For | Licence |
 | :--- | :--- | :--- |
-| `bytemuck` | numbers seen as bytes | Zlib, MIT or Apache-2.0 |
-| `thiserror` | errors | MIT or Apache-2.0 |
-| `rayon`, with the `parallel` feature | copying on every core | MIT or Apache-2.0 |
+| `bytemuck` | viewing numbers as bytes | Zlib, MIT or Apache-2.0 |
+| `thiserror` | error types | MIT or Apache-2.0 |
+| `rayon`, with the `parallel` feature | copying on several cores | MIT or Apache-2.0 |
 
-`cargo deny --locked check licenses` refuses a licence the GPL does not take. Development uses Vite, Vitest,
-TypeScript and pngjs, and Playwright's Chromium to draw the pictures; none of them ships.
+`cargo deny --locked check licenses` rejects any licence not on the list in `deny.toml`. Development uses Vite, Vitest,
+TypeScript and pngjs, and Playwright's Chromium to draw the pictures. None of them ships.

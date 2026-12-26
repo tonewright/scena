@@ -3,108 +3,108 @@ import type { Vec3, Vec4 } from "../math/vector.ts";
 import type { Material, Values } from "./shading.ts";
 import type { Channel } from "./texture.ts";
 
-/**
- * One picture, whole: what is drawn, from where, in what light. Nothing a frame holds is written again once the viewer
- * has it, as what changed is told by which object it is.
- */
+/** One complete picture: what to draw, the camera and the light. Do not change it after passing it to the viewer. */
 export type Frame = {
   /** Drawn in this order. */
   readonly draws: readonly Draw[];
   readonly camera: Camera;
   readonly light: Light;
-  /** What a look or a layer takes for the whole frame, by its own name, made by its `lit`. */
+  /** Frame-wide values for shadings and layers, by name, made with `lit`. */
   readonly scene?: Readonly<Record<string, Values>>;
   /**
-   * By mesh: twelve numbers a bone, a 3x4 matrix row by row that takes a vertex from rest to the pose, the inverse of
-   * its bind in it. Another array for each pose. A mesh with none stands at rest.
+   * By mesh: 12 numbers per bone, a 3x4 matrix row by row from the rest position to the pose, with the inverse bind
+   * matrix already applied. Pass a new array for each pose. A mesh without one is drawn at rest.
    */
   readonly poses?: Readonly<Record<string, Float32Array>>;
-  /** By mesh: a weight a shape key. */
+  /** By mesh: shape key weights by key name. */
   readonly morphs?: Readonly<Record<string, ReadonlyMap<string, number>>>;
-  /** A line round every draw; none where left out. */
+  /** A line around every draw. None by default. */
   readonly outline?: Outline;
-  /** How the picture is finished: with its tone curve alone where left out. */
+  /** Bloom, floor and tone curve. Only the tone curve by default. */
   readonly finish?: Finish;
-  /** In place of the shading: the base colour as it is, or each draw's `shown` texture. */
+  /** A debug view instead of the shading: the unlit colour, or each draw's `shown` texture. */
   readonly show?: "unlit" | { readonly channel: Channel | null };
-  /** Laid over the meshes. */
+  /** Drawn over the meshes. */
   readonly over?: readonly Overlay[];
 };
 
-/** A run of a mesh's triangles, and what it wears. */
+/** A range of a mesh's triangles and its material. */
 export type Draw = {
-  /** The name its mesh is held by. */
+  /** The mesh's name. */
   readonly mesh: string;
-  /** Where in the mesh's indices it starts, and how many it takes: all of them where left out. */
+  /** The first index and the number of indices. The whole mesh by default. */
   readonly first?: number;
   readonly count?: number;
   readonly material: Material;
-  /** What a pick answers, a whole number under 16,777,215; one with none is never picked. */
+  /** What `pick` returns: a whole number under 16,777,215. A draw without one cannot be picked. */
   readonly id?: number;
-  /** Where the mesh stands, in its own axes. */
+  /** A transform, in the mesh's own axes. */
   readonly place?: Mat4;
-  /** A highlight: linear light, and its share of the colour before light meets it. */
+  /** A highlight: a linear colour and how much of it is mixed into the surface colour before lighting. */
   readonly tint?: { readonly colour: Vec3; readonly share: number };
-  /** The texture `Frame.show` draws here as it is stored; grey without one. */
+  /** The texture `Frame.show` displays for this draw; grey if not set. */
   readonly shown?: string;
-  /** Whether it casts a shadow; it does where left out. */
+  /** Whether it casts a shadow. True by default. */
   readonly shadow?: boolean;
-  /** Its own line, or none. */
+  /** Changes to the frame's outline for this draw, or false for none. Ignored if the frame has no outline. */
   readonly outline?: Partial<Omit<Outline, "inside">> | false;
 };
 
-/** Where the picture is seen from, in Scena's space: Z up, facing +Y. `orbit` makes one. */
+/** The view and projection matrices, in Scena's space: Z up, facing +Y. `orbit.camera` makes one. */
 export type Camera = { readonly view: Mat4; readonly projection: Mat4 };
 
-/** A light from far away: the way to it in the eye's space (right, up, toward the eye), so it turns with the camera. */
+/** A distant light: the direction to it in camera space (right, up, toward the camera), and its colour. */
 export type Beam = { readonly to: Vec3; readonly colour: Vec3 };
 
-/** What every shading is lit by. The key casts the shadow; sky and ground light what faces up and down. */
+/** The lights. The key light casts the shadow. Sky and ground light surfaces facing up and down. */
 export type Light = { readonly key: Beam; readonly fill: Beam; readonly back: Beam; readonly sky: Vec3; readonly ground: Vec3 };
 
-/** A line round a shape. */
+/** A line around a shape. */
 export type Outline = {
   readonly colour: Vec3;
   /** In CSS pixels. */
   readonly width: number;
-  /** A channel of the vertices' colour the width is times. */
+  /** A vertex colour channel that scales the width. */
   readonly taper?: Channel;
-  /** Whether folds and creases inside the shape are drawn too; they are where left out. */
+  /** Whether inner folds and creases are drawn too. True by default. */
   readonly inside?: boolean;
 };
 
-/** What the whole picture goes through last. */
+/** Effects applied to the whole picture. */
 export type Finish = {
-  /** Light past `threshold` bleeding out by `strength`, and `halo` times as much beyond the shape as over it. */
+  /** Brightness over `threshold` spreads with `strength`. `halo` multiplies it outside the shape. */
   readonly bloom?: { readonly threshold: number; readonly strength: number; readonly halo?: number };
-  /** How strongly the floor mirrors what stands on it. */
+  /** Strength of the floor's reflection. */
   readonly floor?: number;
-  /** Whether bright light is eased into what a screen can show; it is where left out. */
+  /** Whether to apply the tone curve, which keeps bright light within what a screen can show. True by default. */
   readonly tone?: boolean;
 };
 
-/** Lines and dots seen through a mesh, or a value a vertex laid on it. */
+/** Lines and dots drawn over a mesh, or a heat map on it. */
 export type Overlay = Lines | Heat;
 
-/** In the mesh's own numbers and drawn as CSS colours, over the finished picture. */
+/** In the mesh's space, in sRGB colours, drawn over the finished picture and never hidden. */
 export type Lines = {
   readonly kind: "lines";
   readonly mesh: string;
-  /** Where they stand, as a draw's. */
+  /** A transform, as `Draw.place`. */
   readonly place?: Mat4;
-  /** Six numbers a line: its two ends. */
+  /** Six numbers per line: its two ends. */
   readonly ends: Float32Array;
-  /** Four bytes a line. */
+  /** Four bytes per line. */
   readonly colours: Uint8Array;
   /** In CSS pixels. */
   readonly widths: Float32Array;
-  /** One a line that is dashed, 0 one that is not; none are where left out. */
+  /** One per line: 1 for dashed, 0 for solid. Solid by default. */
   readonly dashed?: Uint8Array;
-  /** Three numbers a dot, four bytes of colour, how far across, and one where it is a ring. */
+  /** Per dot: three numbers of position, four bytes of colour, a diameter, and 1 for a ring. */
   readonly dots?: { readonly at: Float32Array; readonly colours: Uint8Array; readonly sizes: Float32Array; readonly hollow?: Uint8Array };
 };
 
-/** Drawn where a vertex's value passes `from.at`, from one colour to the other: linear light, then how much of it. */
+/**
+ * A heat map. Vertices with a value above `from.at` are coloured from one end's colour to the other's. Colours are
+ * linear, with opacity last.
+ */
 export type Heat = {
   readonly kind: "heat";
   readonly mesh: string;

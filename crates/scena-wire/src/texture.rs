@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! A texture's bytes and how they are read.
+//! A texture's bytes and how to read them.
 
-/// How a texture's bytes are laid out.
+/// A texture's storage format.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
 #[allow(missing_docs)]
@@ -41,36 +41,36 @@ pub enum Channel {
     Alpha = 3,
 }
 
-/// A texture's levels, largest first, laid end to end in as many pieces as they lie in.
+/// A texture's levels, largest first, in one or more slices that follow each other.
 #[derive(Debug, Clone, Copy)]
 pub struct Texture<'p, 'a> {
-    /// How the bytes are laid out.
+    /// The storage format.
     pub format: Format,
-    /// The size of the largest level given.
+    /// The width of the largest level in `data`.
     pub width: u32,
-    /// The size of the largest level given.
+    /// The height of the largest level in `data`.
     pub height: u32,
-    /// How many levels the data holds; the rest are made.
+    /// How many levels `data` holds; the rest are generated.
     pub levels: u32,
-    /// The levels' bytes: the pieces are lent to the payload, and the list of them only until they are added.
+    /// The levels' bytes. The slices are borrowed until the payload is written; the list only for this call.
     pub data: &'p [&'a [u8]],
-    /// Folded down on the GPU to this size, a whole fraction of its own.
+    /// Shrink it on the GPU to this size, which must divide its own.
     pub drawn: Option<(u32, u32)>,
-    /// Whether its colour is stored as sRGB.
+    /// Whether its colours are sRGB.
     pub srgb: bool,
-    /// Read as a cut: one where this channel is at least so much, 0 to 1, and nothing elsewhere.
+    /// Turn it into a mask: 1 where this channel is at least the value (0 to 1), 0 elsewhere.
     pub keep: Option<(Channel, f32)>,
-    /// Whether it goes on past its edges, rather than keep the edge's own colour.
+    /// Whether it repeats past its edges. Otherwise the edge colour continues.
     pub repeats: bool,
 }
 
 impl<'p, 'a> Texture<'p, 'a> {
-    /// A texture of one level, drawn as large as it is and held at its edges; set the rest on it.
+    /// A one-level texture at full size, clamped at its edges. Set the other fields as needed.
     pub fn new(format: Format, width: u32, height: u32, srgb: bool, data: &'p [&'a [u8]]) -> Self {
         Self { format, width, height, levels: 1, data, drawn: None, srgb, keep: None, repeats: false }
     }
 
-    /// How many bytes its levels take; `None` where it is no texture: no size, or levels its size does not have.
+    /// How many bytes its levels take; `None` if it has no size, or more levels than its size allows.
     pub(crate) fn wanted(&self) -> Option<u64> {
         let most = self.width.max(self.height).checked_ilog2()? + 1;
         let (across, down) = self.drawn.unwrap_or((self.width, self.height));

@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! A mesh and its shape keys, as Scena draws them.
+//! A mesh and its shape keys.
 
-/// One way along an axis.
+/// An axis and its direction.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
 #[allow(missing_docs)]
@@ -16,21 +16,21 @@ pub enum Axis {
     MinusZ,
 }
 
-/// What a mesh's numbers mean.
+/// A mesh's coordinate system.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Space {
-    /// Which way is up.
+    /// The up direction.
     pub up: Axis,
-    /// Which way the model faces.
+    /// The direction the model faces.
     pub facing: Axis,
     /// Whether the axes are left-handed.
     pub left_handed: bool,
-    /// Whether a front face's corners go clockwise, seen from the side its normal points to.
+    /// Whether a front face's corners are clockwise, seen from the side its normal points to.
     pub clockwise: bool,
 }
 
 impl Space {
-    /// How a glTF file keeps its meshes.
+    /// The space of glTF meshes.
     pub const GLTF: Self = Self { up: Axis::PlusY, facing: Axis::PlusZ, left_handed: false, clockwise: false };
 
     pub(crate) fn word(self) -> u32 {
@@ -38,45 +38,45 @@ impl Space {
     }
 }
 
-/// Eight bones a vertex, and how much each moves it.
+/// Eight bones per vertex and their weights.
 #[derive(Debug, Clone, Copy)]
 pub struct Skin<'a> {
-    /// Which bones.
+    /// The bone indices.
     pub joints: &'a [[u16; 8]],
-    /// The eight of a vertex add up to 255.
+    /// Eight weights per vertex, adding up to 255.
     pub weights: &'a [[u8; 8]],
 }
 
-/// A mesh in its own numbers. All but the positions and the triangles may be left out.
+/// A mesh in its own space. Only positions and indices are required.
 #[derive(Debug, Clone, Copy)]
 pub struct Mesh<'a> {
-    /// What the numbers mean.
+    /// Its coordinate system.
     pub space: Space,
-    /// Where each vertex is.
+    /// One per vertex.
     pub positions: &'a [[f32; 3]],
-    /// Three a triangle.
+    /// Three per triangle.
     pub indices: &'a [u32],
-    /// Signed bytes, the fourth unread. Left out, every triangle is flat.
+    /// Signed bytes; the fourth is ignored. Without normals the mesh is flat-shaded.
     pub normals: Option<&'a [[i8; 4]]>,
-    /// Signed bytes: the tangent, then its hand, as glTF keeps it.
+    /// Signed bytes: the tangent and its handedness, as in glTF.
     pub tangents: Option<&'a [[i8; 4]]>,
-    /// Where each vertex lies on its textures.
+    /// One UV per vertex.
     pub uvs: Option<&'a [[f32; 2]]>,
-    /// A second place on them, for a shading that reads one.
+    /// A second UV set.
     pub uvs2: Option<&'a [[f32; 2]]>,
-    /// A colour a vertex.
+    /// One colour per vertex.
     pub colours: Option<&'a [[u8; 4]]>,
-    /// The bones that move it.
+    /// Its bones and weights.
     pub skin: Option<Skin<'a>>,
 }
 
 impl<'a> Mesh<'a> {
-    /// A mesh of positions and triangles alone; set the rest on it.
+    /// A mesh with positions and indices only. Set the other fields as needed.
     pub fn new(space: Space, positions: &'a [[f32; 3]], indices: &'a [u32]) -> Self {
         Self { space, positions, indices, normals: None, tangents: None, uvs: None, uvs2: None, colours: None, skin: None }
     }
 
-    /// The box around its positions: the least corner, then the greatest; all zeros for none.
+    /// The box around its positions, minimum corner first; all zeros if there are none.
     pub(crate) fn bounds(&self) -> [f32; 6] {
         let mut ends = [f32::MAX, f32::MAX, f32::MAX, f32::MIN, f32::MIN, f32::MIN];
         for at in self.positions {
@@ -89,15 +89,15 @@ impl<'a> Mesh<'a> {
     }
 }
 
-/// A shape key: the vertices it moves, and how far at full weight.
+/// A shape key: the vertices it moves and how far each moves at weight 1.
 #[derive(Debug, Clone, Copy)]
 pub struct Key<'a> {
-    /// What a frame weighs it by.
+    /// The name a frame's `morphs` uses.
     pub name: &'a str,
-    /// Which vertices.
+    /// The vertices it moves.
     pub vertices: &'a [u32],
-    /// How far each goes.
+    /// Each vertex's offset.
     pub deltas: &'a [[f32; 3]],
-    /// Where it turns them too: each one's normal, then its tangent.
+    /// Replacement normals and tangents.
     pub facing: Option<&'a [[i8; 8]]>,
 }

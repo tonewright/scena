@@ -1,4 +1,4 @@
-# Metronome is private: Git holds the access to it, and Cargo's own client would not ask it.
+# Use the git command line to fetch the private Metronome crate, because it has the credentials.
 [net]
 git-fetch-with-cli = true
 

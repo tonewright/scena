@@ -5,7 +5,7 @@ import { unit, type Vec3 } from "../math/vector.ts";
 import type { Mat4 } from "../math/matrix.ts";
 import type { Stage } from "./stage.ts";
 
-/** The block every program reads a frame from, sent once a frame. */
+/** The uniform block with a frame's values that every program reads, sent once per frame. */
 export class View {
   private readonly words = new Float32Array(VIEW_WORDS);
   private readonly buffer: WebGLBuffer;
@@ -17,7 +17,9 @@ export class View {
     gl.bufferData(gl.UNIFORM_BUFFER, this.words.byteLength, gl.DYNAMIC_DRAW);
   }
 
-  /** `shadowed` and `closed` say whether those two passes were drawn, as a shading that asks is answered by them. */
+  /**
+   * `shadowed` and `closed` are whether those two passes were drawn. If not, shadings read full light and no occlusion.
+   */
   send({ frame: { camera, light, show }, width, height, scale }: Stage, toShadow: Mat4, shadowed: boolean, closed: boolean): void {
     const { gl } = this.gpu;
     const { words } = this;

@@ -9,19 +9,19 @@ const SAMPLERS: Readonly<Record<string, number>> = {
   scena_base: UNITS.base, scena_cut: UNITS.cut, scena_shadow: UNITS.shadow, scena_occlusion: UNITS.occlusion, scena_shown: UNITS.shown, scena_pose: UNITS.pose,
 };
 
-/** A shader's text and what is read from which unit, before it is a program. */
-export type Source = { readonly name: string; readonly vertex: string; readonly fragment: string; readonly samplers?: Readonly<Record<string, number>>; /** What a driver calls each source, by its number. */ readonly parts?: readonly string[] };
+/** A shader's GLSL and the texture unit of each sampler. */
+export type Source = { readonly name: string; readonly vertex: string; readonly fragment: string; readonly samplers?: Readonly<Record<string, number>>; /** The names for the compiler's source numbers, in order. */ readonly parts?: readonly string[] };
 
 /**
- * A program that compiles beside the page: nothing of it is asked for until the driver says it is done, as asking waits.
- * A number set again to what it was is not sent.
+ * A program that compiles in the background. It is not queried until the driver reports it is done, because a query
+ * waits. A uniform set to the value it already has is not sent.
  */
 export class Program {
   private readonly made: WebGLProgram;
   private shaders: WebGLShader[];
   private readonly places = new Map<string, WebGLUniformLocation | null>();
   private readonly sent = new Map<string, number>();
-  /** Why it did not compile; null while it might. */
+  /** Why it did not compile; null if it has not failed. */
   failed: ScenaError | null = null;
   ready = false;
 
@@ -38,12 +38,12 @@ export class Program {
     gl.linkProgram(this.made);
   }
 
-  /** Whether the driver is done, without waiting for it; `aside` says it can be asked so. */
+  /** Whether the driver is done, without waiting. `aside` is whether the browser can report that. */
   done(aside: boolean): boolean {
     return this.ready || this.failed !== null || !aside || this.gl.getProgramParameter(this.made, COMPLETION) === true;
   }
 
-  /** Wait for the driver, then point the program at its blocks and units. Once. */
+  /** Wait for the driver, then set the program's block bindings and texture units. Runs once. */
   settle(): void {
     if (this.ready || this.failed) return;
     const { gl, made } = this;
@@ -115,7 +115,7 @@ export class Program {
 
   private complaint(): ScenaError {
     const { gl, made, source } = this;
-    if (gl.isContextLost()) return new ScenaError("The GPU let go of this page while a shader compiled.");
+    if (gl.isContextLost()) return new ScenaError("The WebGL context was lost while a shader compiled.");
     const bad = this.shaders.find((shader) => !gl.getShaderParameter(shader, gl.COMPILE_STATUS));
     const log = (bad ? gl.getShaderInfoLog(bad) : gl.getProgramInfoLog(made)) ?? "";
     const told = log.replace(/\0/g, "").trim().replace(/^(ERROR|WARNING): (\d+):(\d+):/gm, (_, kind: string, part: string, line: string) => `${kind}: ${source.parts?.[Number(part)] ?? "shader"}, line ${line}:`);
@@ -123,7 +123,7 @@ export class Program {
   }
 }
 
-/** Whether every one of `programs` can draw; throws why where one never will. */
+/** Whether every one of `programs` can draw. Throws if one failed to compile. */
 export function areAllReady(programs: readonly Program[]): boolean {
   const broken = programs.find(({ failed }) => failed);
   if (broken?.failed) throw broken.failed;

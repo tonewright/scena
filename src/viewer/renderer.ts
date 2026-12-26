@@ -22,7 +22,7 @@ import { View } from "../passes/view.ts";
 /** The drawing buffer's size, and how many of its pixels a CSS pixel is. */
 export type Buffer = { readonly width: number; readonly height: number; readonly scale: number };
 
-/** Everything one context holds, and the order the passes draw in. */
+/** Everything that belongs to one context, and the order the passes draw in. */
 export class Renderer {
   readonly gpu: Gpu;
   readonly textures: Textures;
@@ -36,7 +36,7 @@ export class Renderer {
   private readonly finisher: Finisher;
   private readonly lines: LineSets;
   private readonly picker: Picker;
-  /** Every pass, for what is asked of all of them. */
+  /** Every pass, for what applies to all of them. */
   private readonly passes: readonly Pass[];
   private readonly memo = new Memo();
   private made = { shadow: false, relief: false };
@@ -58,7 +58,7 @@ export class Renderer {
     for (const one of shadings) this.surfaces.hold(one);
   }
 
-  /** Take up what has compiled; whether anything still is. */
+  /** Finish what has compiled. Returns whether anything is still compiling. */
   settle(): boolean {
     return this.gpu.settle();
   }
@@ -74,7 +74,7 @@ export class Renderer {
     this.last = null;
   }
 
-  /** Draw `frame` on the canvas; false, and nothing drawn, while a program it needs is still compiling. */
+  /** Draw `frame` on the canvas. Returns false and draws nothing while a program it needs is still compiling. */
   draw(frame: Frame, size: Buffer): boolean {
     const wanted = this.surfaces.reads({ frame });
     if (!wanted || !this.textures.settle()) return false;
@@ -119,7 +119,7 @@ export class Renderer {
     return true;
   }
 
-  /** Whether what a frame may ask for can be drawn: the passes most have, or `all`, overlays and picks among them. */
+  /** Whether the passes most frames need can draw, or with `all` every pass, overlays and picking included. */
   isReady(all: boolean): boolean {
     return areReady(all ? this.passes : [this.finisher, this.shadow, this.relief, this.outlines]) && this.textures.settle();
   }
@@ -131,7 +131,7 @@ export class Renderer {
     return this.picker.pick(last, this.textures, x, last.height - 1 - y);
   }
 
-  /** The pixels of the frame just drawn, which must be asked for before the page is shown it. */
+  /** The pixels of the frame just drawn. Call it before the browser presents the frame. */
   pixels({ width, height }: Buffer): Promise<Uint8Array | null> {
     this.gpu.onto(null, width, height);
     return read(this.gl, 0, 0, width, height);
@@ -143,7 +143,7 @@ export class Renderer {
   }
 }
 
-/** How high up the picture the floor is, under the middle of all that is drawn. */
+/** The height of the floor in the picture, under the centre of everything drawn. */
 function groundOf({ box, frame: { camera } }: Stage): number {
   if (!box) return 0;
   const [x, y] = centreOf(box);

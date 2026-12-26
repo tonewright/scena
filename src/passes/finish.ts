@@ -170,6 +170,17 @@ export class Finisher implements Pass {
     gpu.cover(this.last);
   }
 
+  /** Free the buffers. The next picture makes them again. */
+  release(): void {
+    if (!this.buffers) return;
+    const { gl } = this.gpu;
+    const { drawn, whole, small, textures } = this.buffers;
+    for (const target of [drawn.target, whole, ...small]) gl.deleteFramebuffer(target);
+    for (const buffer of drawn.buffers) gl.deleteRenderbuffer(buffer);
+    for (const texture of textures) this.gpu.forget(texture);
+    this.buffers = null;
+  }
+
   dispose(): void {
     this.release();
     for (const program of this.programs) this.gpu.drop(program);
@@ -185,16 +196,6 @@ export class Finisher implements Pass {
     const whole = picture(gpu, gl.RGBA16F, width, height, gl.LINEAR);
     const [one, other] = [0, 1].map(() => picture(gpu, gl.RGBA16F, across, down, gl.LINEAR));
     return (this.buffers = { width, height, drawn, whole: targetOf(gpu, whole), small: [targetOf(gpu, one), targetOf(gpu, other)], textures: [whole, one, other] });
-  }
-
-  private release(): void {
-    if (!this.buffers) return;
-    const { gl } = this.gpu;
-    const { drawn, whole, small, textures } = this.buffers;
-    for (const target of [drawn.target, whole, ...small]) gl.deleteFramebuffer(target);
-    for (const buffer of drawn.buffers) gl.deleteRenderbuffer(buffer);
-    for (const texture of textures) this.gpu.forget(texture);
-    this.buffers = null;
   }
 }
 

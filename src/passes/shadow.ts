@@ -22,24 +22,18 @@ void main() {
 /** The key light's shadow map. */
 export class Shadow implements Pass {
   readonly programs: readonly Program[];
-  private readonly depth: WebGLTexture;
-  private readonly target: WebGLFramebuffer;
   private readonly program: Program;
+  private map: { readonly depth: WebGLTexture; readonly target: WebGLFramebuffer } | null = null;
 
   constructor(private readonly gpu: Gpu) {
-    const { gl } = gpu;
-    this.depth = picture(gpu, gl.DEPTH_COMPONENT24, SIDE, SIDE, gl.LINEAR);
-    gpu.edit(this.depth);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
-    this.target = targetOf(gpu, null, this.depth);
     this.program = gpu.compile({ name: "The shadow", vertex: vertexOf("gl_Position = scena_to_shadow * vec4(scena_eye, 1.0);"), fragment: FRAGMENT });
     this.programs = [this.program];
   }
 
   draw({ items }: Stage, textures: Textures): void {
     const { gl } = this.gpu;
-    this.gpu.onto(this.target, SIDE, SIDE);
+    this.map ??= this.made();
+    this.gpu.onto(this.map.target, SIDE, SIDE);
     gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.CULL_FACE);
     gl.cullFace(gl.FRONT);
@@ -49,13 +43,30 @@ export class Shadow implements Pass {
 
   /** Bind the shadow map to the unit shadings read it from. */
   bind(): void {
-    this.gpu.bind(UNITS.shadow, this.depth);
+    if (this.map) this.gpu.bind(UNITS.shadow, this.map.depth);
+  }
+
+  /** Free the map. It must be drawn again before a frame reads it. */
+  release(): void {
+    if (!this.map) return;
+    this.gpu.gl.deleteFramebuffer(this.map.target);
+    this.gpu.forget(this.map.depth);
+    this.map = null;
   }
 
   dispose(): void {
-    this.gpu.gl.deleteFramebuffer(this.target);
-    this.gpu.forget(this.depth);
+    this.release();
     this.gpu.drop(this.program);
+  }
+
+  private made(): NonNullable<Shadow["map"]> {
+    const { gpu } = this;
+    const { gl } = gpu;
+    const depth = picture(gpu, gl.DEPTH_COMPONENT24, SIDE, SIDE, gl.LINEAR);
+    gpu.edit(depth);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
+    return { depth, target: targetOf(gpu, null, depth) };
   }
 }
 

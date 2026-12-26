@@ -87,6 +87,13 @@ separate entry points, loaded only when imported.
     which held the page 17 to 27 ms on real models. Rejected: a part per timer tick without waiting for the GPU, which held
     it 23 ms when the GPU fell behind. Rejected: a worker, which needs its own WebGL context.*
 
+17. **A viewer that is not drawing frees what it can make again.** The buffers a picture is drawn in take about 60 bytes per
+    pixel, more than most models. They are freed after two seconds without a frame, or at once when the page is hidden. The
+    next frame makes them again, about 15 ms later than usual. The flat viewer keeps 64 MB of the sheets shown before, for 30
+    seconds. *Rejected: drawing the picture in strips to need a quarter of the multisampled buffer, because every draw is
+    repeated for each strip and a frame took two to four times as long. Rejected: a method the caller must call, which is
+    forgotten.*
+
 ## Planned
 
 - **Shadings with their own passes**, once two games need one: hair drawn over eyes, stencilled eyebrows, blurred skin.

@@ -46,7 +46,11 @@ export function sampled(gpu: Gpu, width: number, height: number): { target: WebG
   // Only this framebuffer is checked, because it is the largest and each check waits for the GPU.
   const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  if (status !== gl.FRAMEBUFFER_COMPLETE && !gl.isContextLost()) throw new ScenaError("The GPU has no room for the buffers a picture is drawn in.");
+  if (status !== gl.FRAMEBUFFER_COMPLETE && !gl.isContextLost()) {
+    gl.deleteFramebuffer(target);
+    for (const buffer of buffers) gl.deleteRenderbuffer(buffer);
+    throw new ScenaError("The GPU has no room for the buffers a picture is drawn in.");
+  }
   return { target, buffers };
 }
 

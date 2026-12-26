@@ -3,8 +3,8 @@ import type { Gpu } from "../gpu/gpu.ts";
 import { formatsOf, sideOf, storedAs } from "../gpu/formats.ts";
 import { bytesOf, chainOf, isBlocks, isColour, type Lack, type Sheet } from "./sheet.ts";
 
-/** Memory that sheets shown earlier may keep, so switching back is fast. The current sheet is always kept. */
-const KEPT_BYTES = 256 * 1024 * 1024;
+/** Memory that sheets shown earlier may keep, so switching back is fast: three of 2048 by 2048 uncompressed. */
+const KEPT_BYTES = 64 * 1024 * 1024;
 
 /** A chain of levels on the GPU, and the largest of them read so far. */
 type Run = { readonly texture: WebGLTexture; base: number };
@@ -27,28 +27,34 @@ export class Store {
   }
 
   /**
-   * The sheet named `key`. A new one gets storage for every level, none read yet. The oldest sheets are freed when over
-   * the budget.
+   * The sheet named `key`. A new one gets storage for every level, none read yet. The oldest of the others
+   * are freed when over the budget.
    */
   take(key: string, sheet: Sheet): Held {
     const was = this.held.get(key);
     if (was && isSame(was.sheet, sheet)) {
       this.held.delete(key);
       this.held.set(key, was);
+      this.keep(was);
       return was;
     }
     if (!this.fits(sheet)) throw new ScenaError(`This GPU cannot show a ${sheet.width} by ${sheet.height} texture.`);
     this.drop(key);
     const held = this.make(sheet);
     this.held.set(key, held);
-    let total = 0;
-    for (const { bytes } of this.held.values()) total += bytes;
-    for (const [other, one] of this.held) {
-      if (total <= KEPT_BYTES || one === held) break;
-      total -= one.bytes;
-      this.drop(other);
-    }
+    this.keep(held);
     return held;
+  }
+
+  /** Free the oldest sheets until all but `shown` fit in `most` bytes. */
+  keep(shown: Held | null, most = KEPT_BYTES): void {
+    const others = [...this.held].filter(([, one]) => one !== shown);
+    let total = others.reduce((sum, [, { bytes }]) => sum + bytes, 0);
+    for (const [key, { bytes }] of others) {
+      if (total <= most) break;
+      total -= bytes;
+      this.drop(key);
+    }
   }
 
   /** Write the file's levels starting at `from`, one after another, as many as `data` holds complete. */

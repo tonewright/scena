@@ -145,6 +145,13 @@ export class Renderer {
     return read(this.gl, 0, 0, width, height);
   }
 
+  /** Free the buffers a picture is drawn in, most of what a viewer takes. The next picture makes them again. */
+  rest(): void {
+    for (const one of [this.finisher, this.shadow, this.relief]) one.release();
+    this.memo.clear();
+    this.gl.flush();
+  }
+
   dispose(): void {
     for (const name of [...this.meshes.keys()]) this.drop(name);
     for (const one of [this.surfaces, ...this.passes, this.textures, this.view, this.gpu]) one.dispose();

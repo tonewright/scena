@@ -68,6 +68,9 @@ turns.
 **Do not change a frame, or anything in it, after passing it to the viewer.** Materials, poses, shape key weights, scene
 values and overlays are compared by reference, so an edit in place is not seen. Make a new object or array instead.
 
+**Call `viewer.dispose()` when you are done with a viewer.** One that is open but not drawing keeps little: after two seconds
+without a frame, or when the page is hidden, it frees the buffers it draws in, and the next frame makes them again.
+
 **Do not change a texture's `data` until `await viewer.ready()` returns.** A frame that uses a texture still uploading waits
 for it, and the canvas keeps the old picture. To keep moving meanwhile, pass frames without the new textures until then.
 

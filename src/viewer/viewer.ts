@@ -5,6 +5,7 @@ import { texturesOf, type Shading } from "../contract/shading.ts";
 import type { Format, Rect, Texture } from "../contract/texture.ts";
 import { Context, disposed } from "../gpu/context.ts";
 import { Geometry } from "../gpu/geometry.ts";
+import { Idle } from "../gpu/idle.ts";
 import { upright } from "../gpu/target.ts";
 import { around, type Box } from "../math/box.ts";
 import { apply, invert, multiply, type Mat4 } from "../math/matrix.ts";
@@ -47,6 +48,9 @@ export type Stood = string | Pick<Draw, "mesh" | "place">;
 /** Names in a frame that the viewer does not have. */
 export type Missing = { readonly meshes: readonly string[]; readonly textures: readonly string[]; readonly shadings: readonly string[] };
 
+// Making the buffers again takes one frame about 15 ms longer, so they are kept through a short pause.
+const IDLE_MS = 2_000;
+
 /**
  * What a caller waits for: shadings by name, the passes, `all` or those most frames need, and the textures `hasTextures`
  * checks.
@@ -55,13 +59,14 @@ type Waiting = { readonly names: readonly string[]; readonly all: boolean; reado
 
 /**
  * Draws textured models on a canvas. Add meshes, textures and shadings once, by name. Each frame then describes
- * everything to draw.
+ * everything to draw. Call `dispose` when you are done with it, or its memory stays in use.
  */
 export class Viewer {
   private readonly context: Context;
   private renderer: Renderer | null;
   private readonly shadings = new Map<string, Shading>();
   private readonly loop = new Loop((now) => this.next(now));
+  private readonly idle: Idle;
   private readonly watching: ResizeObserver;
   private readonly scale: number;
   private readonly most: number;
@@ -87,6 +92,8 @@ export class Viewer {
     this.most = most;
     for (const one of shadings) this.shadings.set(one.name, one);
     this.renderer = new Renderer(this.context.gl, this.shadings.values());
+    // Made after what may throw, because it listens to the page until disposed.
+    this.idle = new Idle(IDLE_MS, () => this.renderer?.rest());
     this.poll();
     this.context.watch(() => {
       this.renderer = null;
@@ -174,6 +181,7 @@ export class Viewer {
 
   /** Redraw on the next animation frame. Repeated calls draw once. */
   changed(): void {
+    this.idle.busy();
     this.loop.ask();
   }
 
@@ -305,20 +313,21 @@ export class Viewer {
    */
   dispose(): void {
     this.loop.stop();
+    this.idle.dispose();
     this.watching.disconnect();
-    this.context.dispose();
     if (this.polling !== null) clearTimeout(this.polling);
     for (const { failed } of this.waiting) failed(disposed());
     this.waiting = [];
     this.renderer?.dispose();
     this.renderer = null;
     this.source = null;
-    if (!this.canvas.isConnected) this.context.gl.getExtension("WEBGL_lose_context")?.loseContext();
+    this.context.dispose();
   }
 
   private drawNow(frame: Frame): boolean {
     const { renderer } = this;
     if (!renderer || this.context.gl.isContextLost() || this.size.width === 0 || this.size.height === 0) return false;
+    this.idle.busy();
     if (!renderer.draw(frame, this.buffer())) return false;
     this.seen = frame;
     for (const then of this.after) then();

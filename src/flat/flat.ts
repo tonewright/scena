@@ -1,4 +1,5 @@
 import { Context, disposed } from "../gpu/context.ts";
+import { Idle } from "../gpu/idle.ts";
 import { sideOf, storedAs } from "../gpu/formats.ts";
 import { covering, Gpu } from "../gpu/gpu.ts";
 import { areAllReady, type Program } from "../gpu/program.ts";
@@ -22,12 +23,17 @@ type On = {
 };
 type Over = { readonly texture: WebGLTexture; readonly level: number; readonly width: number; readonly height: number };
 
+// A sheet freed must be read from its file again, so those shown earlier are kept through a longer pause.
+const IDLE_MS = 30_000;
+
 /**
  * Shows one texture flat on a canvas. Call `sheet` to choose the texture, `view` to choose the part shown, and `lacks`
- * to learn which levels to pass to `levels`. Until they arrive it draws with the levels it has.
+ * to learn which levels to pass to `levels`. Until they arrive it draws with the levels it has. Call `dispose` when you
+ * are done with it, or its memory stays in use.
  */
 export class FlatViewer {
   private readonly context: Context;
+  private readonly idle: Idle;
   private on: On | null;
   private shown: Held | null = null;
   private look: Look | null = null;
@@ -38,6 +44,11 @@ export class FlatViewer {
   constructor(readonly canvas: HTMLCanvasElement) {
     this.context = new Context(canvas);
     this.on = made(this.context.gl);
+    // Made after what may throw, because it listens to the page until disposed.
+    this.idle = new Idle(IDLE_MS, () => {
+      this.on?.store.keep(this.shown, 0);
+      this.context.gl.flush();
+    });
     this.context.watch(() => {
       this.on = this.shown = this.over = null;
     }, () => {
@@ -72,7 +83,7 @@ export class FlatViewer {
     return this.on?.store.fits(sheet) ?? true;
   }
 
-  /** Show the sheet of this name with any levels it already has. A new one needs `levels`. */
+  /** Show the sheet of this name with any levels it still has. A new one needs `levels`. */
   sheet(name: string, sheet: Sheet): void {
     this.paint(null);
     // Remove the sheet shown first. Otherwise one too large for the GPU would leave it half shown.
@@ -81,9 +92,10 @@ export class FlatViewer {
     this.changed();
   }
 
-  /** Show nothing. Sheets already passed are kept. */
+  /** Show nothing. */
   clear(): void {
     this.shown = null;
+    this.on?.store.keep(null);
     this.changed();
   }
 
@@ -147,6 +159,7 @@ export class FlatViewer {
 
   /** Redraw on the next animation frame, for example after resizing the canvas. */
   changed(): void {
+    this.idle.busy();
     if (this.asked === 0) this.asked = requestAnimationFrame(() => this.draw());
   }
 
@@ -207,21 +220,26 @@ export class FlatViewer {
     return { x: Math.floor(x / each) * each, y: Math.floor(y / each) * each, level, values: [values[0], values[1], values[2], values[3]] };
   }
 
-  /** Free all GPU resources. */
+  /**
+   * Free all GPU resources. If the canvas is not in the page its WebGL context is lost too, and the canvas cannot be
+   * reused.
+   */
   dispose(): void {
     cancelAnimationFrame(this.asked);
-    this.context.dispose();
-    if (!this.on) return;
-    const { gpu, store, marked, show, probe, one } = this.on;
-    if (this.over) gpu.forget(this.over.texture);
-    gpu.gl.deleteFramebuffer(one.target);
-    gpu.forget(one.colour);
-    store.dispose();
-    marked.dispose();
-    gpu.drop(show);
-    gpu.drop(probe);
-    gpu.dispose();
+    this.idle.dispose();
+    if (this.on) {
+      const { gpu, store, marked, show, probe, one } = this.on;
+      if (this.over) gpu.forget(this.over.texture);
+      gpu.gl.deleteFramebuffer(one.target);
+      gpu.forget(one.colour);
+      store.dispose();
+      marked.dispose();
+      gpu.drop(show);
+      gpu.drop(probe);
+      gpu.dispose();
+    }
     this.on = this.shown = this.over = null;
+    this.context.dispose();
   }
 }
 

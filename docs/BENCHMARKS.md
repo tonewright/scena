@@ -1,6 +1,6 @@
-# How fast Scena is
+# What Scena costs
 
-**Status:** record, 2026-12-26. What a frame, loading a model and a pick cost on one machine, and how to measure them on yours.
+**Status:** record, 2026-12-26. What a frame, loading a model, a pick and memory cost on one machine, and how to measure them on yours.
 
 `npm run bench` draws a generated character on your GPU in Playwright's Chromium ([install it first](../CONTRIBUTING.md)). It
 runs three times and prints `open` for each run. The other rows come from the third run: `reopen` and `held` are one
@@ -46,6 +46,22 @@ milliseconds, for three real models. Medians of ten runs, the two versions takin
 The generated character has 71 MB of textures and is held 8 ms (`held`). It is dropped and added again in 100 to 103 ms
 (`reopen`, which until this version replaced the textures instead). Its first picture takes 135 to 167 ms with shaders
 cached.
+
+## 2026-12-26: memory
+
+The same machine. Graphics memory of the browser's GPU process, in MB above an empty page, as Windows counts it. Three real
+models with 36 to 61 MB of textures, each drawn at 2568 by 1636 pixels for seven seconds, then left alone for four, then closed:
+
+| | Before | Now |
+| :--- | ---: | ---: |
+| Drawing | 405 to 440 | 407 to 433 |
+| Not drawing | 405 to 440 | 128 to 153 |
+| Closed | 48 to 52 | 48 to 54 |
+
+Of what an idle viewer keeps, the textures take 75 to 95 MB and the canvas most of the rest. Drawing takes the same time as
+before. The first frame after a pause takes about 30 ms instead of 10, and holds the page for 3.
+
+Deleted textures are given back only when something on the page is next drawn.
 
 ## Comparing
 

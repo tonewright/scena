@@ -145,6 +145,15 @@ export class Relief implements Pass {
     if (this.buffers) this.gpu.bind(UNITS.occlusion, this.buffers.textures[2]);
   }
 
+  /** Free the buffers. They must be drawn again before the next picture. */
+  release(): void {
+    if (!this.buffers) return;
+    this.gpu.gl.deleteFramebuffer(this.buffers.faced);
+    this.gpu.gl.deleteFramebuffer(this.buffers.shut);
+    for (const texture of this.buffers.textures) this.gpu.forget(texture);
+    this.buffers = null;
+  }
+
   dispose(): void {
     this.release();
     for (const program of this.programs) this.gpu.drop(program);
@@ -164,13 +173,5 @@ export class Relief implements Pass {
     const { gl } = gpu;
     const [normals, depths, closed] = [gl.RGBA8, gl.DEPTH_COMPONENT24, gl.R8].map((format) => picture(gpu, format, width, height, gl.NEAREST));
     return (this.buffers = { width, height, textures: [normals, depths, closed], faced: targetOf(gpu, normals, depths), shut: targetOf(gpu, closed) });
-  }
-
-  private release(): void {
-    if (!this.buffers) return;
-    this.gpu.gl.deleteFramebuffer(this.buffers.faced);
-    this.gpu.gl.deleteFramebuffer(this.buffers.shut);
-    for (const texture of this.buffers.textures) this.gpu.forget(texture);
-    this.buffers = null;
   }
 }

@@ -74,6 +74,18 @@ describe("a viewer", { timeout: 60_000 }, () => {
     expect(await tried("stretched")).toEqual({ early: false, width: 300, old: GREEN });
   });
 
+  it("frees the buffers a frame is drawn in when the page is hidden, a refused one's too, and draws the same picture again", async () => {
+    expect(await tried("hidden")).toEqual({ drawing: true, left: [0, 0], picked: 7, same: true, refused: expect.stringContaining("shine") });
+  });
+
+  it("leaves nothing on a canvas once disposed, which can be used again while it is in the page", async () => {
+    expect(await tried("disposed")).toEqual({ left: [0, 0], lost: false });
+  });
+
+  it("keeps the flat sheets shown last within its budget, and only the current one when hidden", async () => {
+    expect(await tried("sheets")).toEqual({ kept: ["b", "c", "d", "e"], large: false, still: true, small: false, lost: true });
+  });
+
   it("gives a half-transparent white part half its light on the page", async () => {
     const [red, , , alpha] = await tried("veiled");
     expect(Math.abs((red * alpha) / 255 - 188)).toBeLessThanOrEqual(1);

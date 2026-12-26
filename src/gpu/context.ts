@@ -42,8 +42,15 @@ export class Context {
     return () => void this.again.delete(then);
   }
 
+  /**
+   * Call it after the viewer has deleted its resources. A canvas out of the page loses its context too, and cannot be
+   * used again.
+   */
   dispose(): void {
     this.ended.abort();
+    // Nothing deleted is freed until the browser sends the commands on, and no later call would make it.
+    this.gl.flush();
+    if (!this.canvas.isConnected) this.gl.getExtension("WEBGL_lose_context")?.loseContext();
   }
 }
 

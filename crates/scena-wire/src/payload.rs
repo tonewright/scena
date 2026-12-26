@@ -102,7 +102,7 @@ impl<'a> Payload<'a> {
     /// Add a shape key to a mesh in this payload or an earlier one.
     pub fn key(&mut self, mesh: &str, key: &Key<'a>) -> Result<(), Error> {
         let wanted = key.vertices.len();
-        for (what, found) in [("moves", key.deltas.len()), ("turns", key.facing.map_or(wanted, <[_]>::len))] {
+        for (what, found) in [("offsets", key.deltas.len()), ("normals and tangents", key.facing.map_or(wanted, <[_]>::len))] {
             if found != wanted {
                 return Err(Error::Uneven { name: key.name.into(), what, found, wanted });
             }

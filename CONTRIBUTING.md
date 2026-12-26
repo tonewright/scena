@@ -1,9 +1,17 @@
 # Contributing to Scena
 
-**Status:** built, 2026-12-26. The checks a change must pass and how to write its commit.
+**Status:** built, 2026-12-26. How to report a problem, the checks a change must pass, and how to write its commit.
 
-Read [the rules](CLAUDE.md) and [what belongs in Scena](docs/DESIGN.md#scope), then look up your subject in
-[the index](DECISIONS.md). Put one change on a branch.
+Read [the rules](CLAUDE.md) and [what belongs in Scena](docs/DESIGN.md#scope), then look up your subject in [the
+index](DECISIONS.md). Fork the repository and put one change on a branch.
+
+## Report a problem
+
+Open an [issue](https://github.com/tonewright/scena/issues) with your browser, your GPU, any console error and the smallest
+code that shows it. Do not attach a model you may not share. Report a security problem privately: on GitHub, open
+**Security**, then **Report a vulnerability**.
+
+## Set up
 
 You need Node 22.18 or later, Rust through rustup, and the browser the pictures are drawn in:
 
@@ -12,10 +20,7 @@ npm install
 npx playwright-core install chromium
 ```
 
-## Working
-
-`npm run play` opens the playground: a model, an editor for its shading, and switches for outline, bloom, floor and the unlit
-view. Drop a `.glb` or `.scna` file on it, or put files in `local/`.
+`npm run play` opens the playground, which the [README](README.md#try-it) describes.
 
 ## Checks
 
@@ -36,17 +41,15 @@ cargo test --locked --workspace --all-features
 - **If a dependency changes**, also run `cargo deny --locked check licenses advisories sources bans` and `npm audit`.
 - **If the README's picture should change**, run `npm run hero` to draw it again.
 
-[The workflow](.github/workflows/check.yml) runs these checks on Windows and Linux.
+[The workflow](.github/workflows/check.yml) runs these checks on Windows and Linux. It also builds the crate with Rust 1.88,
+the oldest version it supports.
 
-Contributors can stop here. One more check covers the docs' length and links and the licence headers. It needs Metronome, a
-crate that is private for now, so a maintainer runs it:
+A maintainer runs one more check, of the docs' status lines, length and links and of the Rust licence headers. It uses a
+crate that is not public yet:
 
 ```
 cargo test --locked --manifest-path tools/checks/Cargo.toml
 ```
-
-CI skips this check for pull requests from forks. In this repository a GitHub App gives CI read access to Metronome, through
-the variable `DEPENDENCIES_APP_CLIENT_ID` and the secret `DEPENDENCIES_APP_PRIVATE_KEY`.
 
 ## Commits
 
@@ -61,9 +64,7 @@ The body gives the cause, any measurements, which pictures changed and why, and 
 | :--- | :--- |
 | `Release-note` | a `feat`, `fix` or `perf` that a program using Scena would notice: one sentence of at most 140 characters, or `none` before the first release |
 | `Issue`, `Regressed-by` | a change that closes an issue or fixes a regression |
-| `Reviewed` | every commit, last: the reviews that were done |
-
-Do not add attribution lines such as `Co-authored-by`.
+| `Reviewed` | every commit, last, added by a maintainer: the reviews that were done |
 
 ## Licence
 

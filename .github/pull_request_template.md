@@ -1,6 +1,6 @@
 ## What changes
 
-What can a page now do, or what is fixed or faster? Link the step in `docs/DESIGN.md` if it builds one.
+Say what changes for a program that uses Scena, and why. Link the issue if there is one.
 
 ## Checked
 

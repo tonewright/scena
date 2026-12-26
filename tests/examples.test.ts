@@ -6,9 +6,12 @@ import { expect, it } from "vitest";
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const FOLDER = `${ROOT}node_modules/.cache/examples/`;
 
-it("every example of the README is typed as it stands", () => {
-  const examples = [...readFileSync(`${ROOT}README.md`, "utf8").matchAll(/```ts\n([\s\S]*?)```/g)].map(([, code]) => code);
-  expect(examples.length).toBeGreaterThan(3);
+it("every example in the docs compiles", () => {
+  const examples = ["README.md", "docs/SHADINGS.md"].flatMap((doc) => {
+    const found = [...readFileSync(ROOT + doc, "utf8").matchAll(/```ts\n([\s\S]*?)```/g)].map(([, code]) => code);
+    expect(found, doc).not.toEqual([]);
+    return found;
+  });
   rmSync(FOLDER, { recursive: true, force: true });
   mkdirSync(FOLDER, { recursive: true });
   examples.forEach((code, at) => writeFileSync(`${FOLDER}${at}.ts`, code));

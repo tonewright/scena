@@ -56,7 +56,7 @@ pub struct Mesh<'a> {
     pub positions: &'a [[f32; 3]],
     /// Three per triangle.
     pub indices: &'a [u32],
-    /// Signed bytes; the fourth is ignored. Without normals the mesh is flat-shaded.
+    /// Signed bytes; the fourth is ignored. A mesh without normals is flat-shaded and gets no outer outline.
     pub normals: Option<&'a [[i8; 4]]>,
     /// Signed bytes: the tangent and its handedness, as in glTF.
     pub tangents: Option<&'a [[i8; 4]]>,

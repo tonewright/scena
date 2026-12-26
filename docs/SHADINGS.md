@@ -5,6 +5,8 @@
 Make a shading with `shading({ … })` and add it with `viewer.shading(it)`. Make its materials with `it.material({ … })`;
 TypeScript checks their textures and values.
 
+Write GLSL ES 3.00. Scena adds `#version`, the precision and `main`; `float` is `highp`.
+
 | Field | Type | In GLSL |
 | :--- | :--- | :--- |
 | `textures` | up to 11 names | a `sampler2D` of that name, and `has_<name>`, false if the material does not set it |
@@ -13,7 +15,8 @@ TypeScript checks their textures and values.
 | `facts` | one type each, no arrays | `facts.<name>`, zero until `surface` sets it |
 | `until` | the name of a shading to use while this one compiles | without it the frame waits |
 
-Names are lowercase letters, digits and `_`. Colours are linear light; `css("#8c3b2a")` converts one.
+Names are lowercase letters, digits and `_`. They start with a letter, and not with `has_` or `scena_`. Colours are linear
+light; `css("#8c3b2a")` converts one.
 
 ## Its functions
 
@@ -23,13 +26,13 @@ vec3 shade(Surface s, Light l)               // returns the lit colour, in linea
 vec3 outline(Surface s, vec3 line)           // optional: returns the outline's colour
 ```
 
-The three are compiled as one source, `surface` first, so the others can call functions defined there. `surface` runs first
-and may change `s`. A draw's `tint` is then mixed into `s.colour` before `shade` runs. `show: "unlit"` draws `s.colour` as the
-shading's own `surface` leaves it, with the tint but without its layers and without light.
+`surface` runs first and may change `s`. A draw's `tint` is then mixed into `s.colour`, and `shade` runs. `shade` and
+`outline` can call functions written with `surface`. With `Frame.show` set to `"unlit"`, the frame shows `s.colour` after the
+shading's own `surface` and the tint, without layers or light.
 
-Write `outline` when the line's colour varies within a part. `line` is the colour set by the frame or the draw, and `surface`
-has already run. A shading compiles a second program for its line if it has an `outline`, or if its `surface` or a layer's
-uses `s.opacity`. Shadows and picking ignore `s.opacity`.
+Write `outline` when the line's colour varies within a part. `line` is the colour set by the frame or the draw, and
+`surface` has already run. A shading compiles a second program for its line if it has an `outline`, or if its `surface` or a
+layer's uses `s.opacity`. Shadows, occlusion, inner lines and picking ignore `s.opacity`.
 
 Vectors are in camera space (right, up, toward the camera) unless stated otherwise.
 
@@ -60,26 +63,45 @@ Vectors are in camera space (right, up, toward the camera) unless stated otherwi
 | `vec3 to_eye(vec3 point)`, `to_eye_direction(vec3 way)` | convert from the mesh's space to camera space |
 | `vec3 srgb_to_linear(vec3)`, `linear_to_srgb(vec3)` | convert a colour |
 
-The shadow map is drawn only if a shading in the frame calls `reaches`, and occlusion only if one calls `closed` or the outline
-has inner lines.
+The shadow map is drawn only if a shading in the frame calls `reaches`, and occlusion only if one calls `closed` or the
+outline has inner lines.
 
 ## Layers
 
 Use a layer for an effect that goes over any shading, such as oil, snow or a glow. `layer({ … })` makes one.
-`layered(look, first, second)` returns a new shading named `look+first+second`, used like any other. A layer has one or both
-of:
+`layered(base, first, second)` returns a new shading named `base+first+second`, used like any other. They are compiled into
+one shader, so a layer needs no extra pass. A layer has one or both of:
 
 ```glsl
 void surface(inout Surface s, Light l)             // changes the surface
 vec3 shade(Surface s, Light l, vec3 under)         // returns the colour, given the colour under it
 ```
 
-The README has a full example. `material` takes the shading's own fields first, then each layer's by the layer's name.
+For example:
+
+```ts
+import { layer, layered, plain } from "@tonewright/scena";
+
+const frost = layer({
+  name: "frost",
+  values: { much: "float" },
+  shade: `
+vec3 shade(Surface s, Light l, vec3 under) {
+  return mix(under, vec3(0.8, 0.9, 1.0), material.much * max(dot(s.normal, l.up), 0.0));
+}`,
+});
+
+export const frosted = layered(plain, frost);
+export const step = frosted.material({ base: "stone" }, { frost: { values: { much: 0.7 } } });
+```
+
+`material` takes the shading's own fields first, then each layer's by the layer's name.
 
 - All `surface` functions run first, the shading's and then each layer's from the bottom up, so `shade` sees every layer's
   changes. Each layer's `shade` then receives the colour under it as `under`.
-- Layers have separate names: a shading and two layers can each have a texture `mask` and a function `noise`. A layer's own name
-  is lowercase letters and digits. Names built inside a macro (`material.name`, with `name` a macro argument) are not renamed.
+- Layers have separate names: a shading and two layers can each have a texture `mask` and a function `noise`. A layer's own
+  name is lowercase letters and digits. Names built inside a macro (`material.name`, with `name` a macro argument) are not
+  renamed.
 - Set a layer's frame values under the layer's name: `scene: { frost: frost.lit({ … }) }`. Give a shading and a layer in the
   same viewer different names, because both read `Frame.scene` by name.
 - `facts` are shared. If a shading sets `facts.wet`, every layer that declares `wet` reads it. If the shading does not, the
@@ -105,9 +127,10 @@ DirectX normal maps have the green channel inverted: negate `way.y`.
 | `The shading toon does not compile. ERROR: shade, line 3: …` | the line number counts from the opening backtick of your GLSL; a layer's errors say `frost's shade` |
 | `… declares no value glos`, `… no texture rmap` | the material sets something the shading does not declare |
 | `The viewer has no shading named toon` | the shading was not passed to `viewer.shading` or to the viewer's `shadings` option |
-| nothing is drawn and there is no error | a shading is still compiling (`await viewer.ready()`), or a mesh was not added (`viewer.missing(frame)` lists it) |
+| nothing is drawn and there is no error | a shading is still compiling (`await viewer.ready()`), a mesh was not added (`viewer.missing(frame)` lists it), or the canvas has no size |
 | the old shading stays | the new one does not compile; the console has the error |
-| washed-out colours | a data texture was added with `srgb: true`, or a colour texture with `srgb: false` |
+| colours too light | a colour texture was added with `srgb: false` |
+| a normal map or mask looks wrong | a data texture was added with `srgb: true` |
 | two materials that should differ look alike | a material was changed after use: make a new object |
 
 `npm run play` compiles a shading as you type.

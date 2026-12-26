@@ -43,7 +43,7 @@ pub enum Error {
         wanted: usize,
     },
     /// A triangle or shape key refers to a vertex the mesh does not have.
-    #[error("{name}: vertex {vertex} of {count}")]
+    #[error("{name} refers to vertex {vertex}, and the mesh has {count}")]
     Vertex {
         /// The mesh.
         name: String,
@@ -56,7 +56,7 @@ pub enum Error {
     #[error("{0} is in the payload already")]
     Twice(String),
     /// A texture of size zero, drawn larger than it is, or with more levels than its size allows.
-    #[error("{0} has no such size or levels")]
+    #[error("{0} has an invalid size or number of levels")]
     Size(String),
     /// A caller's tag that does not start with `x`; Scena reserves the others.
     #[error("the tag {0:?} does not start with x")]

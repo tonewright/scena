@@ -25,7 +25,7 @@ export type Mesh = {
   readonly positions: Float32Array;
   /** Three per triangle. */
   readonly indices: Uint32Array | Uint16Array;
-  /** Four signed bytes per vertex; the fourth is ignored. Without normals the mesh is flat-shaded. */
+  /** Four signed bytes per vertex; the fourth is ignored. A mesh without normals is flat-shaded and gets no outer outline. */
   readonly normals?: Int8Array;
   /** Four signed bytes per vertex: the tangent and its handedness, as in glTF. */
   readonly tangents?: Int8Array;

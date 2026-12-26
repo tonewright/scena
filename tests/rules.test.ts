@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
 /** The folders of `src`, each with those it may import from. `docs/DESIGN.md` describes them. */
-const LAYERS: Readonly<Record<string, readonly string[]>> = {
+const FOLDERS: Readonly<Record<string, readonly string[]>> = {
   math: [],
   colour: ["math"],
   contract: ["math"],
@@ -35,13 +35,13 @@ function within(folder: string): string[] {
 const lines = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, "").split("\n").filter((line) => line.trim() !== "" && !/^\s*\/\//.test(line)).length;
 
 describe("the source", () => {
-  it("imports only from the layers it may", () => {
+  it("imports only from the folders it may", () => {
     const wrong = files.filter(({ at }) => at.startsWith("src/") && !at.endsWith(".test.ts")).flatMap(({ at, path, text }) => {
       const from = at.split("/")[1];
       if (from === "index.ts") return [];
       return [...text.matchAll(/from "(\.[^"]+)"/g)].flatMap(([, to]) => {
-        const layer = relative(join(ROOT, "src"), join(dirname(path), to)).replaceAll("\\", "/").split("/")[0];
-        return layer === from || LAYERS[from]?.includes(layer) ? [] : [`${at} imports ${to}`];
+        const folder = relative(join(ROOT, "src"), join(dirname(path), to)).replaceAll("\\", "/").split("/")[0];
+        return folder === from || FOLDERS[from]?.includes(folder) ? [] : [`${at} imports ${to}`];
       });
     });
     expect(wrong).toEqual([]);

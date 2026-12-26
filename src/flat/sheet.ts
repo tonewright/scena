@@ -44,7 +44,7 @@ export type MarksData = {
 export type Texel = { readonly x: number; readonly y: number; readonly level: number; readonly values: readonly [number, number, number, number] };
 
 /**
- * Levels to pass before drawing: `from` up to `to`, either as stored in the file, or as RGBA (`decoded`) if the GPU
+ * Levels to pass before drawing: `from` up to but not including `to`, either as stored in the file, or as RGBA (`decoded`) if the GPU
  * cannot read its format. `made` asks for mip levels you generate, for a file that has only its largest.
  */
 export type Lack = { readonly of: "file"; readonly decoded: boolean; readonly from: number; readonly to: number } | { readonly of: "made"; readonly from: number; readonly to: number };

@@ -1,6 +1,6 @@
 [package]
 name = "scena-wire"
-description = "Writes meshes, shape keys and textures into one payload that Scena reads in a web page without parsing"
+description = "Writes meshes, shape keys and textures into one payload that Scena reads in a web page without copying the arrays"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

@@ -4,7 +4,9 @@
 
 Scena itself is [GPL-3.0-or-later](LICENSE), Copyright 2026 stringwright.
 
-The browser library has no dependencies, so a program that ships it needs only Scena's own notice.
+The browser library has no dependencies, so a program that ships it has only Scena's licence to meet.
+
+The Rust crate's direct dependencies are below. `cargo tree -p scena-wire --all-features` lists all of them.
 
 | Crate, for `scena-wire` | For | Licence |
 | :--- | :--- | :--- |

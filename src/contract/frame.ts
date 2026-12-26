@@ -22,7 +22,10 @@ export type Frame = {
   readonly outline?: Outline;
   /** Bloom, floor and tone curve. Only the tone curve by default. */
   readonly finish?: Finish;
-  /** A debug view instead of the shading: the unlit colour, or each draw's `shown` texture. */
+  /**
+   * A debug view instead of the shading: the unlit colour, or each draw's `shown` texture. `channel: null` shows all
+   * channels.
+   */
   readonly show?: "unlit" | { readonly channel: Channel | null };
   /** Drawn over the meshes. */
   readonly over?: readonly Overlay[];
@@ -50,7 +53,11 @@ export type Draw = {
   readonly outline?: Partial<Omit<Outline, "inside">> | false;
 };
 
-/** The view and projection matrices, in Scena's space: Z up, facing +Y. `orbit.camera` makes one. */
+/**
+ * The view and projection matrices, column-major, from Scena's space (Z up, facing +Y, right-handed) to WebGL's clip
+ * space. The projection must be perspective: occlusion and inner lines are wrong with an orthographic one.
+ * `orbit.camera` makes one.
+ */
 export type Camera = { readonly view: Mat4; readonly projection: Mat4 };
 
 /** A distant light: the direction to it in camera space (right, up, toward the camera), and its colour. */
@@ -83,7 +90,10 @@ export type Finish = {
 /** Lines and dots drawn over a mesh, or a heat map on it. */
 export type Overlay = Lines | Heat;
 
-/** In the mesh's space, in sRGB colours, drawn over the finished picture and never hidden. */
+/**
+ * Lines and dots drawn over the finished picture, never hidden by the model. Positions are in the mesh's own space and
+ * do not follow its pose. Colours are sRGB.
+ */
 export type Lines = {
   readonly kind: "lines";
   readonly mesh: string;

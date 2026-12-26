@@ -79,9 +79,9 @@ jobs:
           tool: cargo-deny
       - run: cargo deny --locked check licenses advisories sources bans
 
-  # A fork's pull request has no secrets, so its rules are checked by whoever takes it.
+  # A fork has no access to the private crate this job needs, so a maintainer runs it before merging.
   rules:
-    if: github.event.pull_request.head.repo.fork != true
+    if: github.repository == 'tonewright/scena' && github.event.pull_request.head.repo.fork != true
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:

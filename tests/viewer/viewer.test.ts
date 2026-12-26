@@ -3,6 +3,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { open, type Opened } from "../browser.ts";
 import type { Trials } from "./page.ts";
 
+const GREEN = [0, 255, 0, 255];
+
 let opened: Opened;
 
 beforeAll(async () => {
@@ -56,8 +58,20 @@ describe("a viewer", { timeout: 60_000 }, () => {
     expect(await tried("until")).toEqual({ drawn: true, then: [255, 255, 0, 255] });
   });
 
-  it("lets the caller reuse a texture's bytes before it is converted", async () => {
-    expect(await tried("handedBack")).toEqual([0, 255, 0, 255]);
+  it("uploads large textures in parts, each once the GPU has taken the last, and draws a frame when its own are there", async () => {
+    expect(await tried("inParts")).toEqual({ untaken: 8, most: 8, all: 48, others: true, early: false, byItself: GREEN });
+  });
+
+  it("lets textures be replaced, written to and dropped while others are half uploaded", async () => {
+    expect(await tried("meanwhile")).toEqual({ atOnce: [GREEN, GREEN], later: [GREEN, GREEN], dropped: ["dropped"] });
+  });
+
+  it("names a texture whose data is gone, draws the others, and takes it again", async () => {
+    expect(await tried("givenAway")).toEqual({ messages: ["The texture gone could not be uploaded: its data is gone. Keep it until the viewer's ready() resolves."], kept: GREEN, again: GREEN });
+  });
+
+  it("keeps the old picture when its canvas is resized while the next frame waits", async () => {
+    expect(await tried("stretched")).toEqual({ early: false, width: 300, old: GREEN });
   });
 
   it("gives a half-transparent white part half its light on the page", async () => {

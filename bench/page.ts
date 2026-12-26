@@ -10,8 +10,10 @@ export type Measured = {
   drawn: readonly [width: number, height: number];
   /** From an empty page to the first picture, compiling shaders and uploading everything. */
   open: number;
-  /** The same model added again to the same viewer, until it is drawn. */
+  /** The same model dropped and added again to the same viewer, until it is drawn. */
   reopen: number;
+  /** The longest the page is held while the model is added. */
+  held: number;
   highlight: Timed;
   orbit: Timed;
   pose: Timed;
@@ -24,6 +26,27 @@ type Timer = { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number };
 
 const median = (of: number[]) => [...of].sort((a, b) => a - b)[Math.floor(of.length / 2)] ?? NaN;
 const pause = (ms: number) => new Promise((then) => setTimeout(then, ms));
+
+/** Start timing the page's turns. The function it returns stops, and gives the longest in milliseconds. */
+function watched(): () => number {
+  const turns = new MessageChannel();
+  let [last, most] = [performance.now(), 0];
+  const turn = () => {
+    const now = performance.now();
+    most = Math.max(most, now - last);
+    last = now;
+  };
+  turns.port1.onmessage = () => {
+    turn();
+    turns.port2.postMessage(null);
+  };
+  turns.port2.postMessage(null);
+  return () => {
+    turn();
+    turns.port1.close();
+    return most;
+  };
+}
 
 async function measure(frames: number): Promise<Measured> {
   const canvas = document.createElement("canvas");
@@ -55,8 +78,12 @@ async function measure(frames: number): Promise<Measured> {
   drained();
   const open = performance.now() - begun;
 
+  viewer.drop({ meshes: ["character"], textures: sheets.map(([name]) => name) });
+  const longest = watched();
   const again = performance.now();
   fill(viewer);
+  await viewer.ready();
+  const held = longest();
   viewer.draw(frame(-1));
   drained();
   const reopen = performance.now() - again;
@@ -99,7 +126,7 @@ async function measure(frames: number): Promise<Measured> {
   const named = gl.getExtension("WEBGL_debug_renderer_info");
   const gpu = named ? (gl.getParameter(named.UNMASKED_RENDERER_WEBGL) as string) : "unknown";
   viewer.dispose();
-  return { gpu, drawn: [canvas.width, canvas.height], open, reopen, highlight, orbit: turned, pose: posed, reshape, pick: { page: median(asked), told: median(told) } };
+  return { gpu, drawn: [canvas.width, canvas.height], open, reopen, held, highlight, orbit: turned, pose: posed, reshape, pick: { page: median(asked), told: median(told) } };
 }
 
 declare global {

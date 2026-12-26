@@ -4,6 +4,7 @@ import { HEAD } from "../glsl/chunks.ts";
 import { UNITS } from "../glsl/units.ts";
 import { BLOCK_FORMATS, bytesOf, formatsOf, levelsOf, sideOf, storedAs } from "./formats.ts";
 import { covering, type Gpu } from "./gpu.ts";
+import { Pace } from "./pace.ts";
 import type { Program } from "./program.ts";
 
 const FOLD = `${HEAD}
@@ -28,21 +29,31 @@ void main() {
 
 type Held = { readonly texture: WebGLTexture; readonly width: number; readonly height: number; readonly srgb: boolean; readonly plain: boolean; id: number; /** Its smaller levels are out of date. */ stale: boolean };
 
+/** Makes a texture, and yields the bytes of each upload on the way. */
+type Steps = Generator<number, WebGLTexture>;
+
+type Waiting = { readonly texture: Texture; readonly folded: boolean; readonly steps: Steps; /** Why it cannot be uploaded. */ failed: ScenaError | null };
+
+// The most uploaded in one call.
+const BAND = 1 << 20;
+
 /** The textures, by name. */
 export class Textures {
   readonly formats: readonly Format[];
   private readonly held = new Map<string, Held>();
   private readonly fold: Program;
   private readonly target: WebGLFramebuffer;
-  /** Textures added before the program that converts them had compiled. */
-  private readonly waiting = new Map<string, Texture>();
+  /** Textures to be uploaded later, or converted once that program has compiled. */
+  private readonly waiting = new Map<string, Waiting>();
   private made = 0;
+  private readonly pace: Pace;
 
   constructor(private readonly gpu: Gpu) {
     const { gl } = gpu;
     this.formats = formatsOf(gl);
     this.fold = gpu.compile(covering("The texture fold", FOLD, { from: UNITS.spare }));
     this.target = gl.createFramebuffer();
+    this.pace = new Pace(gpu);
   }
 
   /** A number that changes each time a texture is written, or -1 if there is no such texture. */
@@ -58,29 +69,64 @@ export class Textures {
     return this.held.get(key)?.srgb ?? false;
   }
 
-  /**
-   * Whether every texture can be drawn with. Creates those that were waiting for the conversion program once it has
-   * compiled.
-   */
-  settle(): boolean {
-    if (this.waiting.size === 0) return true;
-    if (this.fold.failed) throw this.fold.failed;
-    if (!this.fold.ready) return false;
-    for (const [key, texture] of this.waiting) this.hold(key, texture);
-    this.waiting.clear();
+  /** Whether any texture is still to be uploaded, or could not be. */
+  get isBusy(): boolean {
+    return this.waiting.size > 0;
+  }
+
+  /** Whether `key` is still to be uploaded. Throws if it could not be. */
+  isWaiting(key: string): boolean {
+    const one = this.waiting.get(key);
+    const failed = one && this.failureOf(one);
+    if (failed) throw failed;
+    return one !== undefined;
+  }
+
+  /** Whether no more can be uploaded. Throws then if one could not be. */
+  isDone(): boolean {
+    const failures = [...this.waiting.values()].map((one) => this.failureOf(one));
+    if (failures.includes(null)) return false;
+    if (failures.length > 0) throw failures[0];
     return true;
   }
 
-  /** Add `texture` as `key`, replacing any of that name. */
+  /** Upload the next share of what waits. Returns whether to call it again. */
+  advance(): boolean {
+    const { pace } = this;
+    if (!this.isBusy) pace.rest();
+    else if (pace.next()) {
+      for (const [key, one] of this.waiting) {
+        if (this.isStuck(one) || one.failed) continue;
+        this.finish(key, one, true);
+        if (this.waiting.has(key) && !one.failed) break;
+      }
+      pace.end();
+    }
+    return [...this.waiting.values()].some((one) => !this.failureOf(one));
+  }
+
+  /**
+   * Add `texture` as `key`, replacing any of that name. A new one waits if this share is used up. A replacement does
+   * not, or one replaced on every frame would never be drawn.
+   */
   put(key: string, texture: Texture): void {
     this.checked(key, texture);
-    this.waiting.delete(key);
-    if (isFolded(texture) && !this.fold.ready) this.waiting.set(key, { ...texture, data: texture.data.slice() });
-    else this.hold(key, texture);
+    const isNew = !this.has(key);
+    const one: Waiting = { texture, folded: isFolded(texture), steps: this.make(texture), failed: null };
+    if (!this.isStuck(one) && (!isNew || this.pace.fits(texture.data.length))) {
+      this.finish(key, one);
+      if (one.failed) throw one.failed;
+      return;
+    }
+    this.abandon(key);
+    this.waiting.set(key, one);
   }
 
   /** Overwrite a rectangle of `key`, RGBA rows. Its smaller levels are updated before the next frame. */
   write(key: string, { x, y, width, height }: Rect, data: Uint8Array): void {
+    const waiting = this.waiting.get(key);
+    if (waiting && !waiting.failed && !this.isStuck(waiting)) this.finish(key, waiting);
+    if (waiting?.failed) throw waiting.failed;
     const held = this.held.get(key);
     if (!held) throw new ScenaError(this.waiting.has(key) ? `The texture ${key} is not ready yet: await the viewer's ready().` : `The viewer has no texture named ${key}.`);
     if (!held.plain) throw new ScenaError(`The texture ${key} is not plain rgba8, so part of it cannot be written.`);
@@ -115,87 +161,136 @@ export class Textures {
     const held = this.held.get(key);
     if (held) this.gpu.forget(held.texture);
     this.held.delete(key);
-    this.waiting.delete(key);
+    this.abandon(key);
   }
 
   dispose(): void {
-    for (const key of [...this.held.keys()]) this.drop(key);
-    this.waiting.clear();
+    for (const key of [...this.held.keys(), ...this.waiting.keys()]) this.drop(key);
     this.gpu.gl.deleteFramebuffer(this.target);
+    this.pace.dispose();
     this.gpu.drop(this.fold);
   }
 
-  private hold(key: string, texture: Texture): void {
-    const made = this.make(texture);
+  private abandon(key: string): void {
+    // Ends its steps, which frees what they made so far.
+    this.waiting.get(key)?.steps.return(null as never);
+    this.waiting.delete(key);
+  }
+
+  private hold(key: string, texture: Texture, made: WebGLTexture): void {
     this.drop(key);
     const [width, height] = drawnOf(texture);
     this.held.set(key, { texture: made, width, height, srgb: texture.srgb, plain: texture.format === "rgba8" && texture.keep === undefined, id: this.made++, stale: false });
   }
 
-  private make(texture: Texture): WebGLTexture {
-    const { gpu } = this;
-    const { gl } = gpu;
-    const { format, data, levels = 1, srgb, wrap } = texture;
-    const [across, down] = drawnOf(texture);
-    const made = gl.createTexture();
-    gpu.edit(made);
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    if (format !== "rgba8" && !isFolded(texture)) this.blocks(texture, levels);
-    else {
-      gl.texStorage2D(gl.TEXTURE_2D, levelsOf(across, down), storedAs(gl, "rgba8", srgb), across, down);
-      if (isFolded(texture)) this.folded(texture, made, across, down);
-      else gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, across, down, gl.RGBA, gl.UNSIGNED_BYTE, data);
-      gpu.edit(made);
-      gl.generateMipmap(gl.TEXTURE_2D);
+  /** Upload the rest of `key`, or with `paced` what fits in this share. A failure is kept in `one`. */
+  private finish(key: string, one: Waiting, paced = false): void {
+    const { texture, steps } = one;
+    try {
+      // A buffer that was transferred away reads as empty.
+      if (texture.data.length === 0) throw new Error("its data is gone. Keep it until the viewer's ready() resolves");
+      while (!paced || this.pace.fits(BAND)) {
+        const step = steps.next();
+        if (step.done) return this.hold(key, texture, step.value);
+        this.pace.spend(step.value);
+      }
+    } catch (why) {
+      steps.return(null as never);
+      one.failed = new ScenaError(`The texture ${key} could not be uploaded: ${(why as Error).message}.`);
     }
-    const edge = wrap === "repeat" ? gl.REPEAT : gl.CLAMP_TO_EDGE;
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, edge);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, edge);
-    if (gpu.anisotropy > 1) gl.texParameterf(gl.TEXTURE_2D, 0x84fe, gpu.anisotropy);
-    return made;
   }
 
-  /** Upload a block texture's levels unchanged to the bound texture. */
-  private blocks({ format, width, height, data, srgb }: Texture, levels: number): void {
+  private failureOf({ folded, failed }: Waiting): ScenaError | null {
+    return failed ?? (folded ? this.fold.failed : null);
+  }
+
+  private isStuck({ folded }: Waiting): boolean {
+    return folded && !this.fold.ready;
+  }
+
+  /** Make `texture` on the GPU in steps. Each yields the bytes it uploaded. */
+  private *make(texture: Texture): Steps {
+    const { gpu } = this;
+    const { gl } = gpu;
+    const { format, levels = 1, srgb, wrap } = texture;
+    const [across, down] = drawnOf(texture);
+    const folded = isFolded(texture);
+    const made = gl.createTexture();
+    let whole = false;
+    try {
+      if (folded) yield* this.folded(texture, made, across, down);
+      else {
+        gpu.edit(made);
+        gl.texStorage2D(gl.TEXTURE_2D, format === "rgba8" ? levelsOf(across, down) : levels, storedAs(gl, format, srgb), across, down);
+        yield* this.upload(texture, made, format === "rgba8" ? 1 : levels);
+      }
+      gpu.edit(made);
+      if (folded || format === "rgba8") gl.generateMipmap(gl.TEXTURE_2D);
+      const edge = wrap === "repeat" ? gl.REPEAT : gl.CLAMP_TO_EDGE;
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, edge);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, edge);
+      if (gpu.anisotropy > 1) gl.texParameterf(gl.TEXTURE_2D, 0x84fe, gpu.anisotropy);
+      whole = true;
+      return made;
+    } finally {
+      if (!whole) gpu.forget(made);
+    }
+  }
+
+  /** Upload the first `levels` levels unchanged into `into`, a band of rows at a time. */
+  private *upload({ format, width, height, data, srgb }: Texture, into: WebGLTexture, levels: number): Generator<number, void> {
     const { gl } = this.gpu;
     const stored = storedAs(gl, format, srgb);
-    gl.texStorage2D(gl.TEXTURE_2D, levels, stored, width, height);
+    const tall = format === "rgba8" ? 1 : 4;
     let at = 0;
     for (let level = 0; level < levels; level++) {
       const [across, down] = sideOf(width, height, level);
-      const size = bytesOf(format, across, down);
-      gl.compressedTexSubImage2D(gl.TEXTURE_2D, level, 0, 0, across, down, stored, data.subarray(at, at + size));
-      at += size;
+      const band = Math.max(1, Math.floor(BAND / bytesOf(format, across, tall))) * tall;
+      for (let y = 0; y < down; y += band) {
+        const rows = Math.min(band, down - y);
+        const size = bytesOf(format, across, rows);
+        const bytes = data.subarray(at, at + size);
+        // Bound for each band, because other work may run between two.
+        this.gpu.edit(into);
+        if (format === "rgba8") gl.texSubImage2D(gl.TEXTURE_2D, level, 0, y, across, rows, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+        else gl.compressedTexSubImage2D(gl.TEXTURE_2D, level, 0, y, across, rows, stored, bytes);
+        at += size;
+        yield size;
+      }
     }
   }
 
   /** Draw the texture's top level into `into`. Each texel is the mean of those it covers. */
-  private folded(texture: Texture, into: WebGLTexture, across: number, down: number): void {
+  private *folded(texture: Texture, into: WebGLTexture, across: number, down: number): Generator<number, void> {
     const { gpu } = this;
     const { gl } = gpu;
-    const { format, width, height, data, srgb, keep } = texture;
+    const { format, width, height, srgb, keep } = texture;
     const from = gl.createTexture();
-    gpu.edit(from);
-    if (format === "rgba8") {
-      gl.texStorage2D(gl.TEXTURE_2D, 1, storedAs(gl, "rgba8", srgb), width, height);
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, data);
-    } else this.blocks(texture, 1);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    // One framebuffer for all, with no completeness check: these formats are always complete, and checking waits for
-    // the GPU.
-    gpu.onto(this.target, across, down);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, into, 0);
-    gpu.use(this.fold);
-    this.fold.ivec2("ratio", Math.max(1, Math.floor(width / across)), Math.max(1, Math.floor(height / down)));
-    this.fold.int("keep", keep?.channel ?? -1);
-    this.fold.float("least", keep?.from ?? 0);
-    gpu.cover(this.fold);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gpu.forget(from);
+    try {
+      gpu.edit(from);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, storedAs(gl, format, srgb), width, height);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      yield* this.upload(texture, from, 1);
+      gpu.edit(into);
+      gl.texStorage2D(gl.TEXTURE_2D, levelsOf(across, down), storedAs(gl, "rgba8", srgb), across, down);
+      gpu.edit(from);
+      // One framebuffer for all, with no completeness check: these formats are always complete, and checking waits for
+      // the GPU.
+      gpu.onto(this.target, across, down);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, into, 0);
+      gpu.use(this.fold);
+      this.fold.ivec2("ratio", Math.max(1, Math.floor(width / across)), Math.max(1, Math.floor(height / down)));
+      this.fold.int("keep", keep?.channel ?? -1);
+      this.fold.float("least", keep?.from ?? 0);
+      gpu.cover(this.fold);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    } finally {
+      gpu.forget(from);
+    }
   }
 
   private checked(key: string, texture: Texture): void {

@@ -1,5 +1,5 @@
 import type { Frame, Overlay } from "../contract/frame.ts";
-import type { Shading } from "../contract/shading.ts";
+import { texturesOf, type Shading } from "../contract/shading.ts";
 import { Geometry } from "../gpu/geometry.ts";
 import { Gpu } from "../gpu/gpu.ts";
 import { read } from "../gpu/target.ts";
@@ -58,9 +58,10 @@ export class Renderer {
     for (const one of shadings) this.surfaces.hold(one);
   }
 
-  /** Finish what has compiled. Returns whether anything is still compiling. */
-  settle(): boolean {
-    return this.gpu.settle();
+  /** Finish what has compiled, and upload the next share of the textures. Returns whether to call it again. */
+  advance(): boolean {
+    const compiling = this.gpu.settle();
+    return this.textures.advance() || compiling;
   }
 
   hold(name: string, mesh: Geometry): void {
@@ -74,10 +75,10 @@ export class Renderer {
     this.last = null;
   }
 
-  /** Draw `frame` on the canvas. Returns false and draws nothing while a program it needs is still compiling. */
+  /** Draw `frame` on the canvas. Returns false and draws nothing while a program or texture it needs is not ready. */
   draw(frame: Frame, size: Buffer): boolean {
     const wanted = this.surfaces.reads({ frame });
-    if (!wanted || !this.textures.settle()) return false;
+    if (!wanted || this.isWaiting(frame)) return false;
     const { gl, gpu, textures } = this;
     const lit = frame.show === undefined;
     const outlined = lit && frame.outline !== undefined;
@@ -121,7 +122,14 @@ export class Renderer {
 
   /** Whether the passes most frames need can draw, or with `all` every pass, overlays and picking included. */
   isReady(all: boolean): boolean {
-    return areReady(all ? this.passes : [this.finisher, this.shadow, this.relief, this.outlines]) && this.textures.settle();
+    return areReady(all ? this.passes : [this.finisher, this.shadow, this.relief, this.outlines]);
+  }
+
+  /** Whether a texture that `frame` uses is still to be uploaded. Throws if it could not be. */
+  isWaiting({ draws }: Frame): boolean {
+    const { textures } = this;
+    if (!textures.isBusy) return false;
+    return draws.some(({ material, shown }) => [shown, ...texturesOf(material)].some((name) => name !== undefined && textures.isWaiting(name)));
   }
 
   /** The `id` of the draw at a pixel of the last frame, from its top left. */

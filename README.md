@@ -19,7 +19,7 @@ written in TypeScript on WebGL2 and has no dependencies.
   pose changes, and up to 1.4 ms when a shape key does ([how it was measured](docs/BENCHMARKS.md)). When nothing changes,
   nothing is drawn.
 - **Compiles in the background** where the browser supports `KHR_parallel_shader_compile`. Picking does not wait for the GPU.
-  Adding a mesh or a texture uploads it at once, on the page's thread.
+  Large textures are uploaded in parts, so the page keeps responding while a model loads. A mesh is uploaded at once.
 - **Recovers from a lost WebGL context.** Shadings are kept. `viewer.restored` tells you when to add meshes and textures
   again.
 
@@ -67,6 +67,9 @@ turns.
 
 **Do not change a frame, or anything in it, after passing it to the viewer.** Materials, poses, shape key weights, scene
 values and overlays are compared by reference, so an edit in place is not seen. Make a new object or array instead.
+
+**Do not change a texture's `data` until `await viewer.ready()` returns.** A frame that uses a texture still uploading waits
+for it, and the canvas keeps the old picture. To keep moving meanwhile, pass frames without the new textures until then.
 
 Boxes and cameras are in Scena's space: right-handed, Z up, facing +Y. Matrices are column-major.
 

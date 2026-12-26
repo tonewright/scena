@@ -79,16 +79,6 @@ export async function until() {
   return { drawn, then: await middle(viewer) };
 }
 
-export async function handedBack() {
-  const viewer = opened();
-  const data = texels(4, 4, () => [0, 255, 0, 255]);
-  viewer.texture("green", { format: "rgba8", width: 4, height: 4, data, drawn: [2, 2], srgb: true });
-  data.fill(0);
-  await viewer.ready();
-  viewer.draw(framed(both(plain.material({ base: "green" })), { show: "unlit" }));
-  return middle(viewer);
-}
-
 export async function veiled() {
   const viewer = opened();
   await viewer.ready();

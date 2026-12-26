@@ -7,7 +7,10 @@ export type Channel = 0 | 1 | 2 | 3;
 /** A rectangle of texels. */
 export type Rect = { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
 
-/** A texture. `data` is copied, so you can reuse it. To read a file in two ways, add it twice under two names. */
+/**
+ * A texture. Do not change `data` or transfer its buffer until the viewer's `ready()` resolves, because a large texture
+ * is uploaded in parts. To read a file in two ways, add it twice under two names.
+ */
 export type Texture = {
   readonly format: Format;
   /** The size of the largest level in `data`. */

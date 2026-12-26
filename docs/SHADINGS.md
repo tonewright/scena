@@ -127,7 +127,7 @@ DirectX normal maps have the green channel inverted: negate `way.y`.
 | `The shading toon does not compile. ERROR: shade, line 3: …` | the line number counts from the opening backtick of your GLSL; a layer's errors say `frost's shade` |
 | `… declares no value glos`, `… no texture rmap` | the material sets something the shading does not declare |
 | `The viewer has no shading named toon` | the shading was not passed to `viewer.shading` or to the viewer's `shadings` option |
-| nothing is drawn and there is no error | a shading is still compiling (`await viewer.ready()`), a mesh was not added (`viewer.missing(frame)` lists it), or the canvas has no size |
+| nothing is drawn and there is no error | a shading is still compiling or a texture uploading (`await viewer.ready()`), a mesh was not added (`viewer.missing(frame)` lists it), or the canvas has no size |
 | the old shading stays | the new one does not compile; the console has the error |
 | colours too light | a colour texture was added with `srgb: false` |
 | a normal map or mask looks wrong | a data texture was added with `srgb: true` |

@@ -1,7 +1,7 @@
 import { ScenaError } from "../contract/error.ts";
 import type { Draw, Frame } from "../contract/frame.ts";
 import type { Key, KeyRun, Mesh } from "../contract/mesh.ts";
-import type { Shading } from "../contract/shading.ts";
+import { texturesOf, type Shading } from "../contract/shading.ts";
 import type { Format, Rect, Texture } from "../contract/texture.ts";
 import { Context, disposed } from "../gpu/context.ts";
 import { Geometry } from "../gpu/geometry.ts";
@@ -47,7 +47,11 @@ export type Stood = string | Pick<Draw, "mesh" | "place">;
 /** Names in a frame that the viewer does not have. */
 export type Missing = { readonly meshes: readonly string[]; readonly textures: readonly string[]; readonly shadings: readonly string[] };
 
-type Waiting = { readonly names: readonly string[]; readonly all: boolean; readonly done: () => void; readonly failed: (why: unknown) => void };
+/**
+ * What a caller waits for: shadings by name, the passes, `all` or those most frames need, and the textures `hasTextures`
+ * checks.
+ */
+type Waiting = { readonly names: readonly string[]; readonly all: boolean; readonly hasTextures: (renderer: Renderer) => boolean; readonly done: () => void; readonly failed: (why: unknown) => void };
 
 /**
  * Draws textured models on a canvas. Add meshes, textures and shadings once, by name. Each frame then describes
@@ -95,7 +99,9 @@ export class Viewer {
     this.measure();
     this.watching = new ResizeObserver(() => {
       // Drawn at once, because a resized canvas is blank until it is.
-      if (this.measure() || this.owed) this.next(performance.now());
+      const resized = this.measure();
+      if (resized || this.owed) this.next(performance.now());
+      if (resized && this.owed && this.seen) this.drawNow(this.seen);
     });
     this.watching.observe(canvas);
   }
@@ -124,11 +130,13 @@ export class Viewer {
   }
 
   /**
-   * Add a texture, replacing any of that name. Throws a `ScenaError` for a format this GPU lacks, an invalid size or
-   * too little data.
+   * Add a texture, replacing any of that name. Large new ones are uploaded a part at a time so that the page keeps
+   * responding, and a frame that uses one waits for it: await `ready()` before changing `data`. A replacement is
+   * uploaded at once. Throws a `ScenaError` for a format this GPU lacks, an invalid size or too little data.
    */
   texture(name: string, texture: Texture): void {
     this.renderer?.textures.put(name, texture);
+    this.poll();
     this.changed();
   }
 
@@ -189,11 +197,11 @@ export class Viewer {
   }
 
   /**
-   * Resolves when the named shadings, or all, have compiled and every texture is ready. Rejects with the compiler's
-   * message if one fails.
+   * Resolves when the named shadings, or all, have compiled and every texture is uploaded. Rejects with the reason if
+   * one of them fails, once no other texture is being uploaded.
    */
   ready(names: readonly string[] = [...this.shadings.keys()]): Promise<void> {
-    return this.once(names, false);
+    return this.once(names, { all: false, hasTextures: ({ textures }) => textures.isDone() });
   }
 
   /**
@@ -205,14 +213,14 @@ export class Viewer {
     const not = (names: Iterable<string | undefined>, held: (name: string) => boolean) => [...new Set(names)].filter((name): name is string => name !== undefined && !held(name));
     return {
       meshes: not(draws.map(({ mesh }) => mesh), (name) => renderer?.meshes.has(name) ?? false),
-      textures: not(draws.flatMap(({ material: { base, cut, textures = {} } }) => [base, cut, ...Object.values(textures)]), (name) => renderer?.textures.has(name) ?? false),
+      textures: not(draws.flatMap(({ material }) => texturesOf(material)), (name) => renderer?.textures.has(name) ?? false),
       shadings: not(draws.map(({ material }) => material.shading), (name) => this.shadings.has(name)),
     };
   }
 
   /**
    * Draw `frame` now, for a page that does not use `frames`. Returns false and keeps the old picture while a shader
-   * compiles; the frame is drawn when it is ready.
+   * compiles or a texture it uses is uploaded; the frame is drawn when they are ready.
    */
   draw(frame: Frame): boolean {
     const drawn = this.drawNow(frame);
@@ -227,7 +235,7 @@ export class Viewer {
    */
   async pick(x: number, y: number): Promise<number | null> {
     if (!this.renderer || !this.seen) return null;
-    if (!this.renderer.isReady(true)) await this.once([], true);
+    if (!this.renderer.isReady(true)) await this.once([], { all: true, hasTextures: () => true });
     const { scale } = this.buffer();
     return this.renderer?.pick(Math.floor((x + 0.5) * scale), Math.floor((y + 0.5) * scale)) ?? null;
   }
@@ -274,7 +282,7 @@ export class Viewer {
     const frame = this.source?.(this.view(performance.now())) ?? this.given ?? this.seen;
     if (!frame) return null;
     if (!this.drawNow(frame)) {
-      await this.once([...new Set(frame.draws.map(({ material }) => material.shading))], true);
+      await this.once([...new Set(frame.draws.map(({ material }) => material.shading))], { all: true, hasTextures: (renderer) => !renderer.isWaiting(frame) });
       if (!this.drawNow(frame)) return null;
     }
     const { width, height } = this.buffer();
@@ -367,21 +375,21 @@ export class Viewer {
     return true;
   }
 
-  private once(names: readonly string[], all: boolean): Promise<void> {
+  private once(names: readonly string[], { all, hasTextures }: Pick<Waiting, "all" | "hasTextures">): Promise<void> {
     return new Promise((done, failed) => {
       if (this.context.isDisposed) return failed(disposed());
-      this.waiting.push({ names, all, done, failed });
+      this.waiting.push({ names, all, hasTextures, done, failed });
       this.answer();
     });
   }
 
-  /** Take up what the driver has compiled, until it is done with all of it. */
+  /** Take up what has compiled and upload textures, a share at a time, until both are done. */
   private poll(): void {
     if (this.polling !== null) return;
     this.polling = setTimeout(() => {
       this.polling = null;
       if (!this.renderer) return;
-      const compiling = this.renderer.settle();
+      const isBusy = this.renderer.advance();
       this.answer();
       // Logged once each. The replaced shading stays in use, so nothing on screen shows the error.
       for (const why of this.renderer.surfaces.failures()) {
@@ -389,16 +397,16 @@ export class Viewer {
         this.told.add(why);
       }
       if (this.owed || this.renderer.surfaces.hasReplacement()) this.changed();
-      if (compiling) this.poll();
+      if (isBusy) this.poll();
     }, 4);
   }
 
   private answer(): void {
     const { renderer } = this;
     if (!renderer) return;
-    this.waiting = this.waiting.filter(({ names, all, done, failed }) => {
+    this.waiting = this.waiting.filter(({ names, all, hasTextures, done, failed }) => {
       try {
-        if (!names.every((name) => renderer.surfaces.isReady(name)) || !renderer.isReady(all)) return true;
+        if (!names.every((name) => renderer.surfaces.isReady(name)) || !renderer.isReady(all) || !hasTextures(renderer)) return true;
         done();
       } catch (why) {
         this.told.add(why as ScenaError);

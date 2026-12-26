@@ -54,9 +54,9 @@ separate entry points, loaded only when imported.
 6. **Transparency uses multisample coverage.** Alpha sets how many of a pixel's four samples are drawn. Dithering over 2 by 2
    pixels gives 17 steps, and no draw needs sorting. *Rejected: sorting parts, which fails for hair and for a skirt around
    legs.*
-7. **A frame waits for its shaders without blocking the page.** Until they compile, the previous picture stays, or the
-   shading named by `until` is used. The frame is drawn again when they are ready. Two things still block: compiling in a
-   browser without `KHR_parallel_shader_compile`, and uploading meshes and textures.
+7. **A frame waits for its shaders and textures without blocking the page.** Until they are ready, the previous picture
+   stays, or the shading named by `until` is used. The frame is drawn again when they are. Two things still block: compiling
+   in a browser without `KHR_parallel_shader_compile`, and uploading meshes.
 8. **Colour stays linear until the last pass**, in half-float buffers with up to four samples. The canvas output is
    premultiplied, so the page shows through edges and bloom. Browsers blend the canvas with the page in sRGB, which makes
    transparent areas too dark. Scena corrects for this as if the page were black. *Rejected: asking for the page's colour,
@@ -81,6 +81,11 @@ separate entry points, loaded only when imported.
 15. **A shading can colour its outline per pixel**, because some games store outline colour by region. It is an optional
     function, and a shading without it uses the shared outline program. *Rejected: a colour per draw, which cannot vary
     inside a draw.*
+16. **Large textures are uploaded in parts, read where the caller holds them.** Each part is at most 8 MB, and the next one
+    waits until the GPU has taken the last. The caller keeps `data` unchanged until `ready()` resolves. A replacement is
+    uploaded at once, because one replaced on every frame would otherwise never be drawn. *Rejected: copying `data` first,
+    which held the page 17 to 27 ms on real models. Rejected: a part per timer tick without waiting for the GPU, which held
+    it 23 ms when the GPU fell behind. Rejected: a worker, which needs its own WebGL context.*
 
 ## Planned
 

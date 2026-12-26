@@ -39,6 +39,11 @@ export type Material = {
   readonly values?: Values;
 };
 
+/** The name of every texture a material sets, and undefined for some it does not. */
+export function texturesOf({ base, cut, textures = {} }: Material): readonly (string | undefined)[] {
+  return [base, cut, ...Object.values(textures)];
+}
+
 /** Values `surface` passes to later functions and to layers, by name. No arrays. */
 export type Facts = Readonly<Record<string, Single>>;
 

@@ -20,6 +20,7 @@ npm run check
 npm test
 cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 cargo test --locked --workspace --all-features
+cargo test --locked --manifest-path tools/checks/Cargo.toml
 ```
 
 The tests include [the rules](CLAUDE.md) that a machine can check. Do not run `cargo fmt` or a formatter for TypeScript: the

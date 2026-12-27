@@ -48,9 +48,9 @@ that shows models from a game or a tool. It draws parts; it does not know what a
 - **Few dependencies.** The browser library has none at run time. The commit that adds one says why.
 
 `npm test` checks the imports, file sizes and names of the TypeScript, and that the TypeScript examples in the README and
-SHADINGS compile. `cargo test -p checks` checks the same limits for the Rust crate, plus licence headers, machine paths in
-files, and the docs' status, length, links and index. Files over a limit are listed in `tools/checks/over.txt`; do not add to
-it.
+SHADINGS compile. `cargo test --manifest-path tools/checks/Cargo.toml` checks the same limits for the Rust crate, plus
+licence headers, machine paths in files, and the docs' status, length, links and index. Files over a limit are listed in
+`tools/checks/over.txt`; do not add to it.
 
 ## Working
 

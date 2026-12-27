@@ -1,1 +1,1 @@
-# Files over a limit in CLAUDE.md. Do not add to this list.
+# Known faults: `rule count path`. This list only shrinks.

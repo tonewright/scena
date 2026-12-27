@@ -15,7 +15,7 @@ updates:
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
   - package-ecosystem: cargo
-    directory: "/"
+    directories: ["/", "/tools/checks"]
     schedule:
       interval: monthly
     open-pull-requests-limit: 3

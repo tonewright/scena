@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/*", "tools/*"]
+members = ["crates/*"]
 
 [workspace.package]
 version = "0.1.0"
@@ -26,4 +26,3 @@ bytemuck = "1"
 rayon = "1"
 thiserror = "2"
 
-metronome = { git = "https://github.com/tonewright/metronome", rev = "9c990b90a5260fbec908e2073dd98dbd5a8652a8" }

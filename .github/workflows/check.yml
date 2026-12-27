@@ -40,7 +40,7 @@ jobs:
           path: tests/pictures/told
           if-no-files-found: ignore
 
-  # With `scena-wire`, this tests the rules of the whole repository, in `tools/checks`.
+  # `tools/checks` tests the rules of the whole repository.
   crate:
     strategy:
       fail-fast: false
@@ -55,6 +55,7 @@ jobs:
       - run: rustup show active-toolchain || rustup toolchain install
       - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
       - run: cargo test --locked --workspace --all-features
+      - run: cargo test --locked --manifest-path tools/checks/Cargo.toml
       - run: cargo test --locked -p scena-wire
       - run: cargo doc --locked -p scena-wire --all-features --no-deps
         env:

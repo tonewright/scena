@@ -9,13 +9,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "95832e849adfb21180ccb6826a99da14e5d266ae5c2e668e1602cf234f153797"
 
 [[package]]
-name = "checks"
-version = "0.1.0"
-dependencies = [
- "metronome",
-]
-
-[[package]]
 name = "crossbeam-deque"
 version = "0.8.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -45,11 +38,6 @@ name = "either"
 version = "1.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
-
-[[package]]
-name = "metronome"
-version = "0.1.0"
-source = "git+https://github.com/tonewright/metronome?rev=9c990b90a5260fbec908e2073dd98dbd5a8652a8#9c990b90a5260fbec908e2073dd98dbd5a8652a8"
 
 [[package]]
 name = "proc-macro2"

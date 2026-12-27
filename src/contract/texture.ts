@@ -17,7 +17,10 @@ export type Texture = {
   readonly width: number;
   readonly height: number;
   readonly data: Uint8Array;
-  /** How many mip levels `data` holds, largest first. 1 by default, and the rest are generated. */
+  /**
+   * How many mip levels `data` holds, largest first. 1 by default. The rest are generated, except for a block format with
+   * more than one, which is drawn with those it has. With `drawn` or `keep`, all are made from the largest.
+   */
   readonly levels?: number;
   /** Shrink it on the GPU to this size, which must divide its own, to save memory. */
   readonly drawn?: readonly [number, number];

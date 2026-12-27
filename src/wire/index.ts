@@ -5,8 +5,8 @@ import { read, type Payload } from "./read.ts";
 export { read, type Payload };
 
 /**
- * Add every mesh, shape key and texture of `payload` to `viewer` by name. Keys may belong to a mesh added earlier. Keep
- * the payload's buffer until the viewer's `ready()` resolves.
+ * Add every mesh, shape key and texture of `payload` to `viewer` by name. Keys may belong to a mesh added earlier, and
+ * replace the ones it had. Keep the payload's buffer until the viewer's `ready()` resolves.
  */
 export function load(viewer: Viewer, { meshes, keys, textures }: Payload): void {
   for (const [name, texture] of textures) viewer.texture(name, texture);

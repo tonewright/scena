@@ -1,6 +1,7 @@
 /** Draws on demand, at most once per animation frame. */
 export class Loop {
   private asked = 0;
+  private stopped = false;
   private readonly steps = new Set<(now: number) => void>();
   private readonly timers = new Set<ReturnType<typeof setInterval>>();
 
@@ -8,7 +9,7 @@ export class Loop {
 
   /** Draw on the next animation frame. */
   ask(): void {
-    if (this.asked === 0) this.asked = requestAnimationFrame((now) => this.run(now));
+    if (this.asked === 0 && !this.stopped) this.asked = requestAnimationFrame((now) => this.run(now));
   }
 
   /**
@@ -16,6 +17,7 @@ export class Loop {
    * each. Returns a function that stops it.
    */
   every(ms: number, step: (now: number) => void): () => void {
+    if (this.stopped) return () => {};
     const due = () => {
       this.steps.add(step);
       this.ask();
@@ -30,7 +32,9 @@ export class Loop {
     };
   }
 
+  /** Draw nothing from now on. */
   stop(): void {
+    this.stopped = true;
     cancelAnimationFrame(this.asked);
     this.asked = 0;
     for (const timer of this.timers) clearInterval(timer);

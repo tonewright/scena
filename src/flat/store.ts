@@ -104,7 +104,12 @@ export class Store {
     let made: Run | null = null;
     if (chain > sheet.levels) {
       const plain: Sheet = { ...sheet, format: "rgba8", srgb: isColour(sheet) };
-      made = { texture: this.room(this.stored(plain), chain - 1, ...sideOf(sheet.width, sheet.height, 1)), base: chain };
+      try {
+        made = { texture: this.room(this.stored(plain), chain - 1, ...sideOf(sheet.width, sheet.height, 1)), base: chain };
+      } catch (why) {
+        this.gpu.forget(own);
+        throw why;
+      }
       for (let level = 1; level < chain; level++) bytes += bytesOf(plain, level);
     }
     return { sheet, stored, decoded, own: { texture: own, base: sheet.levels }, made, bytes };

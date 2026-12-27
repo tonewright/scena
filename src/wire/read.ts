@@ -35,11 +35,14 @@ export function read(buffer: ArrayBufferLike): Payload {
 
   const things = new Map<number, Map<string, Place>>();
   const own = new Map<string, Place>();
+  let held = HEAD + count * ENTRY;
   for (let i = 0; i < count; i++) {
     const entry = HEAD + i * ENTRY;
     const tag = String.fromCharCode(view.getUint8(entry), view.getUint8(entry + 1), view.getUint8(entry + 2), view.getUint8(entry + 3));
     const [of, at, length] = [4, 8, 12].map((from) => view.getUint32(entry + from, true));
-    if (at + length > buffer.byteLength) throw cut();
+    held += length;
+    // Entries that share bytes would take many times the payload's memory once copied to the GPU.
+    if (at + length > buffer.byteLength || held > buffer.byteLength) throw cut();
     if (tag.startsWith("x")) {
       own.set(`${tag}${of}`, { at, length });
       continue;
@@ -73,6 +76,7 @@ export function read(buffer: ArrayBufferLike): Payload {
       const [word] = record(one(thing, "MESH", Uint32Array), 7);
       const [a, b, c, d, e, f] = one(thing, "MESH", Float32Array).subarray(1);
       const [joints, weights] = [some(thing, "JNT ", Uint16Array), some(thing, "WGT ", Uint8Array)];
+      if (!joints !== !weights) throw cut();
       meshes.set(said(thing, "NAME"), {
         space: spaceOf(word),
         positions: one(thing, "POS ", Float32Array),
@@ -117,6 +121,7 @@ function textureOf(name: string, words: Uint32Array, data: Uint8Array): Texture 
   const known = FORMATS[format];
   if (!known) throw new ScenaError(`The texture ${name} is in a format this Scena does not know: ${format}.`);
   const keep = (reading >> 4) & 7;
+  if (keep > 4) throw cut();
   return {
     format: known, width, height, levels, data,
     drawn: across === width && down === height ? undefined : [across, down],

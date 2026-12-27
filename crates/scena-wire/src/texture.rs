@@ -6,6 +6,7 @@
 /// A texture's storage format.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
+#[non_exhaustive]
 #[allow(missing_docs)]
 pub enum Format {
     Rgba8 = 0,
@@ -24,8 +25,8 @@ impl Format {
         match self {
             // Past what can be counted there is no such texture, and no data as long as this says.
             Self::Rgba8 => (u64::from(width) * u64::from(height)).saturating_mul(4),
-            Self::Bc1 | Self::Bc4 => blocks * 8,
-            Self::Bc2 | Self::Bc3 | Self::Bc5 | Self::Bc7 => blocks * 16,
+            Self::Bc1 | Self::Bc4 => blocks.saturating_mul(8),
+            Self::Bc2 | Self::Bc3 | Self::Bc5 | Self::Bc7 => blocks.saturating_mul(16),
         }
     }
 }
@@ -50,7 +51,7 @@ pub struct Texture<'p, 'a> {
     pub width: u32,
     /// The height of the largest level in `data`.
     pub height: u32,
-    /// How many levels `data` holds; the rest are generated.
+    /// How many levels `data` holds. The rest are generated, except for a block format with more than one.
     pub levels: u32,
     /// The levels' bytes. The slices are borrowed until the payload is written; the list only for this call.
     pub data: &'p [&'a [u8]],
@@ -74,7 +75,7 @@ impl<'p, 'a> Texture<'p, 'a> {
     pub(crate) fn wanted(&self) -> Option<u64> {
         let most = self.width.max(self.height).checked_ilog2()? + 1;
         let (across, down) = self.drawn.unwrap_or((self.width, self.height));
-        let sized = self.width.min(self.height) > 0 && (1..=self.width).contains(&across) && (1..=self.height).contains(&down);
+        let sized = self.width.min(self.height) > 0 && across.min(down) > 0 && self.width.is_multiple_of(across) && self.height.is_multiple_of(down);
         let levels = (1..=most).contains(&self.levels).then_some(self.levels)?;
         sized.then(|| (0..levels).fold(0, |sum: u64, level| sum.saturating_add(self.format.bytes((self.width >> level).max(1), (self.height >> level).max(1)))))
     }

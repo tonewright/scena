@@ -222,10 +222,16 @@ export class Textures {
       else {
         gpu.edit(made);
         gl.texStorage2D(gl.TEXTURE_2D, format === "rgba8" ? levelsOf(across, down) : levels, storedAs(gl, format, srgb), across, down);
-        yield* this.upload(texture, made, format === "rgba8" ? 1 : levels);
+        yield* this.upload(texture, made, levels);
       }
       gpu.edit(made);
-      if (folded || format === "rgba8") gl.generateMipmap(gl.TEXTURE_2D);
+      if (folded) gl.generateMipmap(gl.TEXTURE_2D);
+      else if (format === "rgba8" && levels < levelsOf(across, down)) {
+        // The rest are made from the smallest one given.
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_BASE_LEVEL, levels - 1);
+        gl.generateMipmap(gl.TEXTURE_2D);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_BASE_LEVEL, 0);
+      }
       const edge = wrap === "repeat" ? gl.REPEAT : gl.CLAMP_TO_EDGE;
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
@@ -282,7 +288,7 @@ export class Textures {
       gpu.onto(this.target, across, down);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, into, 0);
       gpu.use(this.fold);
-      this.fold.ivec2("ratio", Math.max(1, Math.floor(width / across)), Math.max(1, Math.floor(height / down)));
+      this.fold.ivec2("ratio", width / across, height / down);
       this.fold.int("keep", keep?.channel ?? -1);
       this.fold.float("least", keep?.from ?? 0);
       gpu.cover(this.fold);
@@ -305,7 +311,7 @@ export class Textures {
     if (format !== "rgba8" && (width % 4 !== 0 || height % 4 !== 0)) refuse(`is ${width} by ${height} in ${format}, and WebGL needs whole blocks of 4 by 4: pass it as rgba8`);
     if (!Number.isInteger(levels) || levels < 1 || levels > levelsOf(width, height)) refuse(`has ${levels} levels, and ${levelsOf(width, height)} is the most at its size`);
     const [across, down] = drawnOf(texture);
-    if (!areSides(across, down) || across > width || down > height) refuse(`is ${width} by ${height} and cannot be drawn at ${across} by ${down}`);
+    if (!areSides(across, down) || width % across !== 0 || height % down !== 0) refuse(`is ${width} by ${height} and cannot be drawn at ${across} by ${down}, which does not divide it`);
     let bytes = 0;
     for (let level = 0; level < levels; level++) bytes += bytesOf(format, ...sideOf(width, height, level));
     if (data.length < bytes) refuse(`is ${width} by ${height} in ${format}: ${bytes} bytes, and ${data.length} were given`);

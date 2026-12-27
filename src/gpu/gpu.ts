@@ -29,7 +29,9 @@ export class Gpu {
     if (!gl.getExtension("EXT_color_buffer_float")) throw new ScenaError("This GPU cannot draw into float buffers, which Scena needs.");
     // Enabling this extension lets a driver compile on its own threads.
     this.aside = gl.getExtension("KHR_parallel_shader_compile") !== null;
-    this.samples = Math.min(gl.getParameter(gl.MAX_SAMPLES) as number, 4);
+    // By format, because float colour may allow fewer samples than `MAX_SAMPLES`.
+    const most = [gl.RGBA16F, gl.DEPTH_COMPONENT24].map((format) => Math.max(0, ...(gl.getInternalformatParameter(gl.RENDERBUFFER, format, gl.SAMPLES) as Int32Array | null ?? [])));
+    this.samples = Math.min(...most, 4);
     const slanted = gl.getExtension("EXT_texture_filter_anisotropic");
     this.anisotropy = slanted ? Math.min(16, gl.getParameter(slanted.MAX_TEXTURE_MAX_ANISOTROPY_EXT) as number) : 1;
     this.side = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;

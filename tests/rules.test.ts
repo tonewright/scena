@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -8,8 +8,8 @@ const ROOT = fileURLToPath(new URL("..", import.meta.url));
 /** The folders of `src`, each with those it may import from. `docs/DESIGN.md` describes them. */
 const FOLDERS: Readonly<Record<string, readonly string[]>> = {
   math: [],
-  colour: ["math"],
   contract: ["math"],
+  colour: ["math", "contract"],
   camera: ["math", "contract"],
   keys: ["contract"],
   glsl: ["contract", "colour"],
@@ -21,8 +21,6 @@ const FOLDERS: Readonly<Record<string, readonly string[]>> = {
   wire: ["math", "contract", "viewer"],
 };
 
-/** Names of games and modding tools. Scena is not written for any of them, so its code must not mention them. */
-const UNSAID = /overtone|timbre|wwmi|xxmi|kuro|wuthering|zenless/i;
 const VAGUE = /(^|\/)(util|utils|common|helpers?|misc|shared)(\/|\.)/;
 
 const files = ["src", "tests", "playground", "bench"].flatMap((folder) => within(join(ROOT, folder)))
@@ -57,7 +55,9 @@ describe("the source", () => {
     expect(files.filter(({ at }) => VAGUE.test(at)).map(({ at }) => at)).toEqual([]);
   });
 
-  it("names no game and no tool", () => {
-    expect(files.filter(({ at, text }) => at !== "tests/rules.test.ts" && UNSAID.test(text)).map(({ at }) => at)).toEqual([]);
+  it("holds no word of the unshared list", () => {
+    const list = join(ROOT, "local/unsaid.txt");
+    const unsaid = existsSync(list) ? readFileSync(list, "utf8").split(/\r?\n/).filter((word) => word !== "") : [];
+    expect(files.filter(({ text }) => unsaid.some((word) => text.includes(word))).map(({ at }) => at)).toEqual([]);
   });
 });

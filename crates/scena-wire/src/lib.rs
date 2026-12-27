@@ -55,7 +55,7 @@ pub enum Error {
     /// Two meshes or two textures have the same name.
     #[error("{0} is in the payload already")]
     Twice(String),
-    /// A texture of size zero, drawn larger than it is, or with more levels than its size allows.
+    /// A texture of size zero, drawn at a size that does not divide its own, or with more levels than its size allows.
     #[error("{0} has an invalid size or number of levels")]
     Size(String),
     /// A caller's tag that does not start with `x`; Scena reserves the others.

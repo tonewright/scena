@@ -93,6 +93,12 @@ export async function refused() {
     unknown: why(() => viewer.draw(framed([{ mesh: "left", material: { shading: "nobody" } }]))),
     value: why(() => viewer.draw(framed([{ mesh: "left", material: { shading: "plain", values: { shine: 1 } } }]))),
     uneven: why(() => viewer.mesh("bad", { ...sphere(1, [0, 0, 0], 4), uvs: new Float32Array(3) })),
+    ragged: why(() => viewer.mesh("bad", { ...sphere(1, [0, 0, 0], 4), positions: new Float32Array(4) })),
+    index: why(() => viewer.mesh("bad", { ...sphere(1, [0, 0, 0], 4), indices: new Uint16Array([0, 1, 45]) })),
+    box: why(() => viewer.mesh("bad", { ...sphere(1, [0, 0, 0], 4), box: { min: [NaN, 0, 0], max: [1, 1, 1] } })),
+    place: why(() => viewer.draw(framed([{ mesh: "left", material: plain.material(), place: new Float32Array(16).fill(NaN) }]))),
+    lines: why(() => viewer.draw(framed(both(), { over: [{ kind: "lines", mesh: "left", ends: new Float32Array(6), colours: new Uint8Array(8), widths: new Float32Array(2) }] }))),
+    shrunk: why(() => viewer.texture("bad", { format: "rgba8", width: 4, height: 4, drawn: [3, 2], srgb: true, data: new Uint8Array(64) })),
     texture: why(() => viewer.texture("bad", { format: "rgba8", width: 4, height: 4, srgb: true, data: new Uint8Array(8) })),
     outside: why(() => {
       viewer.texture("dot", { format: "rgba8", width: 2, height: 2, srgb: true, data: texels(2, 2, () => [0, 0, 0, 255]) });
@@ -131,5 +137,12 @@ export async function resized() {
   const next = new Promise<void>((then) => viewer.drawn(then));
   viewer.canvas.style.width = "300px";
   await next;
-  return { before, after: [viewer.canvas.width, viewer.canvas.height] };
+  const after = [viewer.canvas.width, viewer.canvas.height];
+  viewer.frames(() => null);
+  const again = new Promise<boolean>((then) => {
+    viewer.drawn(() => then(true));
+    setTimeout(() => then(false), 5000);
+  });
+  viewer.canvas.style.width = "200px";
+  return { before, after, unchanged: await again };
 }

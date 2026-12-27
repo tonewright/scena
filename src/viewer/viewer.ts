@@ -43,12 +43,12 @@ export type Ray = { readonly from: Vec3; readonly along: Vec3 };
 export type Picture = { readonly width: number; readonly height: number; readonly data: Uint8ClampedArray<ArrayBuffer> };
 
 /** A mesh by name, or a mesh with the `place` of a draw. */
-export type Stood = string | Pick<Draw, "mesh" | "place">;
+export type Target = string | Pick<Draw, "mesh" | "place">;
 
 /** Names in a frame that the viewer does not have. */
 export type Missing = { readonly meshes: readonly string[]; readonly textures: readonly string[]; readonly shadings: readonly string[] };
 
-// Making the buffers again takes one frame about 15 ms longer, so they are kept through a short pause.
+// Making the buffers again makes one frame late, so they are kept through a short pause.
 const IDLE_MS = 2_000;
 
 /**
@@ -107,8 +107,8 @@ export class Viewer {
     this.watching = new ResizeObserver(() => {
       // Drawn at once, because a resized canvas is blank until it is.
       const resized = this.measure();
-      if (resized || this.owed) this.next(performance.now());
-      if (resized && this.owed && this.seen) this.drawNow(this.seen);
+      const drawn = (resized || this.owed) && this.next(performance.now());
+      if (resized && !drawn && this.seen) this.drawNow(this.seen);
     });
     this.watching.observe(canvas);
   }
@@ -252,7 +252,7 @@ export class Viewer {
    * The line through a point of the last frame, in CSS pixels from the top left, in a mesh's own space; null before the
    * first frame.
    */
-  ray(mesh: Stood, x: number, y: number): Ray | null {
+  ray(mesh: Target, x: number, y: number): Ray | null {
     const seen = this.through(mesh);
     const back = seen && invert(seen);
     if (!back) return null;
@@ -269,7 +269,7 @@ export class Viewer {
    * Where a point in a mesh's own space is in the last frame, in CSS pixels from the top left; null if it is behind the
    * camera.
    */
-  project(mesh: Stood, point: Vec3): readonly [number, number] | null {
+  project(mesh: Target, point: Vec3): readonly [number, number] | null {
     const seen = this.through(mesh);
     if (!seen) return null;
     const [x, y, , w] = apply(seen, point);
@@ -277,7 +277,7 @@ export class Viewer {
   }
 
   /** The box, in Scena's space, around meshes at rest or draws at their `place`; null if the viewer has none of them. */
-  box(...of: readonly Stood[]): Box | null {
+  box(...of: readonly Target[]): Box | null {
     return around(of.flatMap((one) => {
       const { mesh, place } = stoodAs(one);
       const held = this.renderer?.meshes.get(mesh);
@@ -334,10 +334,13 @@ export class Viewer {
     return true;
   }
 
-  private next(now: number): void {
+  /** Draw the next frame, if there is one. Returns whether it was drawn. */
+  private next(now: number): boolean {
     const frame = this.source ? this.source(this.view(now)) : (this.given ?? this.seen);
     this.owed = false;
-    if (frame) this.owed = !this.drawNow(frame);
+    const drawn = frame !== null && this.drawNow(frame);
+    this.owed = frame !== null && !drawn;
+    return drawn;
   }
 
   private view(now: number): View {
@@ -353,7 +356,7 @@ export class Viewer {
   }
 
   /** A mesh's own numbers to the last frame's picture. */
-  private through(of: Stood): Mat4 | null {
+  private through(of: Target): Mat4 | null {
     const { mesh, place } = stoodAs(of);
     const held = this.renderer?.meshes.get(mesh);
     if (!held || !this.seen || this.size.width === 0) return null;
@@ -426,6 +429,6 @@ export class Viewer {
   }
 }
 
-function stoodAs(of: Stood): Pick<Draw, "mesh" | "place"> {
+function stoodAs(of: Target): Pick<Draw, "mesh" | "place"> {
   return typeof of === "string" ? { mesh: of } : of;
 }

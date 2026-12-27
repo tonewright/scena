@@ -29,14 +29,14 @@ export function around(boxes: readonly Box[]): Box | null {
   return { min: [least(0), least(1), least(2)], max: [most(0), most(1), most(2)] };
 }
 
-/** The box around `box` transformed by `m`. */
-export function moved(m: Mat4, box: Box): Box {
+/** The box around `box` transformed by `m`; null if a number of either is not finite. */
+export function moved(m: Mat4, box: Box): Box | null {
   const corners = new Float32Array(24);
   for (let corner = 0; corner < 8; corner++) {
     const pick = (axis: number) => ((corner >> axis) & 1 ? box.max[axis] : box.min[axis]);
     corners.set(apply(m, [pick(0), pick(1), pick(2)]).slice(0, 3), corner * 3);
   }
-  return boxOf(corners) as Box;
+  return corners.every(Number.isFinite) ? boxOf(corners) : null;
 }
 
 export function centreOf({ min, max }: Box): Vec3 {

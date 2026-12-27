@@ -23,7 +23,12 @@ function turned(space: Space): Mat4 {
   return new Float32Array([side[0], facing[0], up[0], 0, side[1], facing[1], up[1], 0, side[2], facing[2], up[2], 0, 0, 0, 0, 1]);
 }
 
-/** A box in a mesh's space converted to Scena's space, so a camera can frame it before the mesh is added. */
+/**
+ * A box in a mesh's space converted to Scena's space, so a camera can frame it before the mesh is added. Throws a
+ * `ScenaError` if the box is not finite.
+ */
 export function stood(space: Space, box: Box): Box {
-  return moved(standing(space), box);
+  const stands = moved(standing(space), box);
+  if (!stands) throw new ScenaError("A box has a number that is not finite.");
+  return stands;
 }

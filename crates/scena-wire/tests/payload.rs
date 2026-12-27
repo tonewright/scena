@@ -72,9 +72,11 @@ fn a_name_is_used_once_and_a_key_may_come_without_its_mesh() {
 #[test]
 fn an_impossible_texture_is_refused_before_its_bytes_are_counted() {
     let dot = Texture::new(Format::Rgba8, 4, 4, true, &[]);
-    for bad in [Texture { width: 0, ..dot }, Texture { levels: 0, ..dot }, Texture { levels: 4, ..dot }, Texture { drawn: Some((0, 0)), ..dot }, Texture { drawn: Some((8, 4)), ..dot }] {
+    for bad in [Texture { width: 0, ..dot }, Texture { levels: 0, ..dot }, Texture { levels: 4, ..dot }, Texture { drawn: Some((0, 0)), ..dot }, Texture { drawn: Some((8, 4)), ..dot }, Texture { drawn: Some((3, 4)), ..dot }] {
         assert_eq!(Payload::new().texture("t", &bad), Err(Error::Size("t".into())), "{bad:?}");
     }
-    let vast = Texture::new(Format::Rgba8, 1 << 31, 1 << 31, true, &[]);
-    assert!(matches!(Payload::new().texture("t", &vast), Err(Error::Uneven { .. })));
+    for format in [Format::Rgba8, Format::Bc7] {
+        let vast = Texture::new(format, u32::MAX, u32::MAX, true, &[]);
+        assert!(matches!(Payload::new().texture("t", &vast), Err(Error::Uneven { .. })), "{format:?}");
+    }
 }

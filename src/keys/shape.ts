@@ -28,6 +28,12 @@ export function reshaped(positions: Float32Array, keys: readonly Key[], weights:
   return out;
 }
 
+/** Refuse offsets, normals and tangents that are not for `count` vertices. */
+export function checkRun(name: string, count: number, deltas: Float32Array, facing: Int8Array | undefined): void {
+  if (deltas.length !== count * 3) throw new ScenaError(`The key ${name} moves ${count} vertices and has ${deltas.length} numbers of deltas, which needs 3 per vertex.`);
+  if (facing && facing.length !== count * 8) throw new ScenaError(`The key ${name} moves ${count} vertices and has ${facing.length} numbers of facing, which needs 8 per vertex.`);
+}
+
 /** A mesh's shape keys over its rest positions. Only the parts whose weights or deltas changed are computed again. */
 export class Shape {
   private readonly keys: readonly Key[];
@@ -59,6 +65,7 @@ export class Shape {
     const named = this.keys.filter((key) => key.name === name);
     if (named.length !== 1) throw new ScenaError(`${named.length === 0 ? "No key is" : "Several keys are"} named ${name}.`);
     const [key] = named;
+    checkRun(name, Math.floor(deltas.length / 3), deltas, facing);
     const to = from + deltas.length / 3;
     if (from < 0 || to > key.vertices.length) throw new ScenaError(`The key ${name} has ${key.vertices.length} moves, and ${from} to ${to} was written.`);
     key.deltas.set(deltas, from * 3);

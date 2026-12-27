@@ -57,6 +57,21 @@ describe("a payload the crate wrote", () => {
     const name = [ "NAME", 0, new TextEncoder().encode("a") ] as const;
     expect(() => read(laid([name, ["MESH", 0, new Uint8Array(4)]]))).toThrow("truncated");
     expect(() => read(laid([name, ["TEX ", 0, new Uint8Array(8)], ["TXL ", 0, new Uint8Array(4)]]))).toThrow("truncated");
+    const dot = (reading: number) => laid([name, ["TEX ", 0, new Uint8Array(new Uint32Array([0, 1, 1, 1, 1, 1, reading, 0]).buffer)], ["TXL ", 0, new Uint8Array(4)]]);
+    expect(read(dot(4 << 4)).textures.get("a")!.keep!.channel).toBe(3);
+    expect(() => read(dot(5 << 4))).toThrow("truncated");
+    const triangle = [["MESH", 0, new Uint8Array(new Uint32Array([0x24, 0, 0, 0, 0, 0, 0]).buffer)], ["POS ", 0, new Uint8Array(12)], ["IDX ", 0, new Uint8Array(12)]] as const;
+    expect(read(laid([name, ...triangle])).meshes.get("a")!.skin).toBeUndefined();
+    expect(() => read(laid([name, ...triangle, ["JNT ", 0, new Uint8Array(16)]]))).toThrow("truncated");
+  });
+
+  it("is refused if its entries share bytes, which could take many times its memory", () => {
+    const item = (of: number) => [["NAME", of, new Uint8Array(400)], ["KEY ", of, new Uint8Array(0)], ["KVTX", of, new Uint8Array(0)], ["KDLT", of, new Uint8Array(0)]] as const;
+    const bytes = laid([0, 1, 2, 3].flatMap(item));
+    expect(read(bytes).keys.get("")).toHaveLength(4);
+    const view = new DataView(bytes);
+    for (const of of [0, 1, 2, 3]) [264, 1600].forEach((word, i) => view.setUint32(8 + of * 4 * 16 + 8 + i * 4, word, true));
+    expect(() => read(bytes)).toThrow("truncated");
   });
 
   it("skips a tag it does not know, on an item without a name too", () => {

@@ -52,6 +52,19 @@ export async function inParts() {
   return { untaken, most: sent.most, all: sent.all, others, early, byItself };
 }
 
+/** A texture whose level 0 is red and the rest green, drawn small: with every level given, and with only the first two. */
+export async function levels() {
+  const drawn = async (count: number) => {
+    const viewer = opened();
+    const data = new Uint32Array(Array.from({ length: count }, (_, level) => Array<number>((1024 >> level) ** 2).fill(level === 0 ? RED : GREEN)).flat());
+    viewer.texture("mips", { format: "rgba8", width: 1024, height: 1024, levels: count, srgb: true, data: new Uint8Array(data.buffer) });
+    await viewer.ready();
+    viewer.draw(wearing("mips"));
+    return middle(viewer);
+  };
+  return { given: await drawn(11), made: await drawn(2) };
+}
+
 /** What a caller does to textures while others are half uploaded. */
 export async function meanwhile() {
   const { viewer, sent } = await loading();

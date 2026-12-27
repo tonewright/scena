@@ -3,7 +3,7 @@ import type { Key, KeyRun, Mesh, Space } from "../contract/mesh.ts";
 import { standing } from "../contract/stands.ts";
 import { ATTRIBUTES, BONES_A_ROW } from "../glsl/chunks.ts";
 import { UNITS } from "../glsl/units.ts";
-import { Shape } from "../keys/shape.ts";
+import { checkRun, Shape } from "../keys/shape.ts";
 import { boxOf, moved, type Box } from "../math/box.ts";
 import { multiply, type Mat4 } from "../math/matrix.ts";
 import type { Gpu } from "./gpu.ts";
@@ -49,7 +49,9 @@ export class Geometry {
     this.rest = { positions: mesh.positions.slice(), normals: mesh.normals?.slice() ?? new Int8Array(0), tangents: mesh.tangents?.slice() ?? new Int8Array(0) };
     this.own = mesh.box ?? boxOf(mesh.positions) ?? { min: [0, 0, 0], max: [0, 0, 0] };
     this.stands = standing(mesh.space);
-    this.box = moved(this.stands, this.own);
+    const box = moved(this.stands, this.own);
+    if (!box) throw new ScenaError(`The mesh ${name} has a box that is not finite.`);
+    this.box = box;
     this.wide = mesh.indices instanceof Uint32Array;
 
     this.vao = gl.createVertexArray();
@@ -90,13 +92,16 @@ export class Geometry {
 
   /** Its box at rest in Scena's space, transformed by `place`. */
   boxAt(place: Mat4 | undefined): Box {
-    return place ? moved(this.standsAt(place), this.own) : this.box;
+    if (!place) return this.box;
+    const box = moved(this.standsAt(place), this.own);
+    if (!box) throw new ScenaError(`The mesh ${this.name} is drawn with a place that is not finite.`);
+    return box;
   }
 
   /** Set its shape keys, replacing the ones it had. */
   keys(keys: readonly Key[]): void {
     for (const { name, vertices, deltas, facing } of keys) {
-      if (deltas.length !== vertices.length * 3 || (facing && facing.length !== vertices.length * 8)) throw new ScenaError(`The key ${name} moves ${vertices.length} vertices and has offsets for ${deltas.length / 3}.`);
+      checkRun(name, vertices.length, deltas, facing);
       for (const vertex of vertices) if (vertex >= this.vertices) throw new ScenaError(`The key ${name} moves vertex ${vertex}, and the mesh ${this.name} has ${this.vertices}.`);
     }
     const back = this.shape?.at(new Map()) ?? [];
@@ -150,11 +155,15 @@ export class Geometry {
   }
 
   private checked({ positions, normals, tangents, uvs, uvs2, colours, skin, indices }: Mesh): void {
-    const rows = [["positions", positions, 3], ["normals", normals, 4], ["tangents", tangents, 4], ["uvs", uvs, 2], ["uvs2", uvs2, 2], ["colours", colours, 4], ["joints", skin?.joints, 8], ["weights", skin?.weights, 8]] as const;
+    if (!Number.isInteger(this.vertices)) throw new ScenaError(`The mesh ${this.name} has ${positions.length} numbers of positions, which needs 3 per vertex.`);
+    const rows = [["normals", normals, 4], ["tangents", tangents, 4], ["uvs", uvs, 2], ["uvs2", uvs2, 2], ["colours", colours, 4], ["joints", skin?.joints, 8], ["weights", skin?.weights, 8]] as const;
     for (const [what, data, each] of rows) {
-      if (data?.length && data.length !== this.vertices * each) throw new ScenaError(`The mesh ${this.name} has ${Math.floor(this.vertices)} vertices and ${data.length} numbers of ${what}, which needs ${each} per vertex.`);
+      if (data?.length && data.length !== this.vertices * each) throw new ScenaError(`The mesh ${this.name} has ${this.vertices} vertices and ${data.length} numbers of ${what}, which needs ${each} per vertex.`);
     }
     if (indices.length % 3 !== 0) throw new ScenaError(`The mesh ${this.name} has ${indices.length} indices, which are not whole triangles.`);
+    let last = -1;
+    for (const vertex of indices) if (vertex > last) last = vertex;
+    if (last >= this.vertices) throw new ScenaError(`The mesh ${this.name} has ${this.vertices} vertices, and its indices refer to vertex ${last}.`);
   }
 
   private lay({ first, positions, facing }: { first: number; positions: Float32Array; facing?: { normals: Int8Array; tangents: Int8Array } }): void {

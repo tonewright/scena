@@ -55,6 +55,8 @@ describe("shape keys", () => {
     expect(again.map(({ first }) => first)).toEqual([0]);
     expect(again[0].positions[6] - rest[6]).toBe(7);
     expect(() => shape.write("cloth", { from: 4999, deltas: new Float32Array(6) })).toThrow("has 5000 moves, and 4999 to 5001");
+    expect(() => shape.write("cloth", { from: 0, deltas: new Float32Array(4) })).toThrow("moves 1 vertices and has 4 numbers of deltas");
+    expect(() => shape.write("cloth", { from: 0, deltas: new Float32Array(3), facing: new Int8Array(9) })).toThrow("9 numbers of facing");
     expect(() => shape.write("none", { from: 0, deltas: new Float32Array(3) })).toThrow("No key is named none");
   });
 });

@@ -6,7 +6,7 @@ A payload carries meshes, shape keys and textures from a program to a web page, 
 typed arrays over the received bytes; only names are copied. Keep those bytes until the viewer's `ready()` resolves, because
 large textures are uploaded in parts.
 
-All numbers are little-endian. Every array starts at a multiple of 4 bytes.
+All numbers are little-endian. Every array starts at a multiple of 4 bytes, and no two share bytes.
 
 | Bytes | |
 | :--- | :--- |
@@ -52,4 +52,4 @@ The writer does not check what only the viewer can refuse: a block format the GP
 multiples of 4, and sRGB `bc4` or `bc5`.
 
 The crate's test writes `tests/wire/payload.bin` and the page's test reads it. After a format change, run
-`BLESS=1 cargo test` to rewrite it.
+`cargo test` with the environment variable `BLESS` set to `1` to rewrite it.

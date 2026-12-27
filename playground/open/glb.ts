@@ -63,7 +63,11 @@ export const glb: Opener = async (bytes) => {
     return { mesh, colour: [r, g, b], coverage, base: await texture(worn.baseColorTexture, true), normal: await texture(normalTexture, false) };
   }))));
 
+  const walked = new Set<number>();
   const walk = (at: number, above: Mat4) => {
+    // Twice at each level of a deep file would be millions of parts.
+    if (walked.has(at)) throw new Error("This file has a node in two places, which glTF does not allow.");
+    walked.add(at);
     const node = document.nodes![at];
     const place = multiply(above, placeOf(node));
     // A skinned mesh ignores its node's transform.
@@ -113,6 +117,8 @@ function readerOf(document: Document, binary: Uint8Array): Reader {
     const bytes = viewed(document, binary, bufferView);
     const size = Numbers.BYTES_PER_ELEMENT;
     const stride = document.bufferViews![bufferView].byteStride ?? EACH[type] * size;
+    // Written so that a number the file lacks, which makes the sum NaN, is refused too.
+    if (!(stride >= EACH[type] * size && byteOffset + (count - 1) * stride + EACH[type] * size <= bytes.length)) throw new Error("This file is truncated or damaged.");
     const most = normalized ? 2 ** (size * 8 - (componentType % 2 === 0 ? 1 : 0)) - 1 : 1;
     const out = componentType === 5126 || normalized ? new Float32Array(count * each) : new Uint32Array(count * each);
     // Copied, because a typed array cannot start at every offset a file may use.

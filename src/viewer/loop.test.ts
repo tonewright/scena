@@ -48,6 +48,7 @@ it("draws nothing once it is stopped, and can be asked again after a step that t
   expect(drawn).toBe(1);
   loop.ask();
   loop.stop();
+  loop.every(50, () => loop.ask());
   vi.advanceTimersByTime(500);
   frame(3);
   expect(drawn).toBe(1);

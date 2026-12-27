@@ -52,4 +52,15 @@ describe("a .glb file", () => {
     await expect(async () => glb(new ArrayBuffer(64))).rejects.toThrow("no .glb file");
     await expect(async () => glb(file({ extensionsRequired: ["KHR_draco_mesh_compression"] }))).rejects.toThrow("KHR_draco_mesh_compression");
   });
+
+  it("is refused if a node is in two places, or an accessor runs past its bytes", async () => {
+    await expect(async () => glb(file({ nodes: [{ children: [1, 1] }, { mesh: 0 }] }))).rejects.toThrow("a node in two places");
+    const past = (more: object, view: object = {}) => file({
+      accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: "VEC3", ...more }, { bufferView: 0, byteOffset: 12, componentType: 5120, normalized: true, count: 3, type: "VEC3" }, { bufferView: 1, componentType: 5123, count: 3, type: "SCALAR" }],
+      bufferViews: [{ byteLength: 48, byteStride: 16, ...view }, { byteOffset: 48, byteLength: 8 }],
+    });
+    await expect(async () => glb(past({ count: 1e8 }))).rejects.toThrow("truncated or damaged");
+    await expect(async () => glb(past({ count: 1e8, type: "VEC9" }))).rejects.toThrow("truncated or damaged");
+    await expect(async () => glb(past({ count: 1e8 }, { byteStride: 0 }))).rejects.toThrow("truncated or damaged");
+  });
 });

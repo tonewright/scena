@@ -94,6 +94,7 @@ export class FlatViewer {
 
   /** Show nothing. */
   clear(): void {
+    this.paint(null);
     this.shown = null;
     this.on?.store.keep(null);
     this.changed();

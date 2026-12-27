@@ -34,5 +34,6 @@ describe("a box", () => {
 
   it("surrounds every corner after a transform", () => {
     expect(moved(new Float32Array([0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, 10, 0, 0, 1]), { min: [0, 0, 0], max: [1, 2, 3] })).toEqual({ min: [8, 0, 0], max: [10, 1, 3] });
+    expect(moved(new Float32Array(16).fill(NaN), { min: [0, 0, 0], max: [1, 2, 3] })).toBeNull();
   });
 });

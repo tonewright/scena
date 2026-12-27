@@ -62,6 +62,10 @@ describe("a viewer", { timeout: 60_000 }, () => {
     expect(await tried("inParts")).toEqual({ untaken: 8, most: 8, all: 48, others: true, early: false, byItself: GREEN });
   });
 
+  it("draws the mip levels it is given, and makes the rest from the smallest", async () => {
+    expect(await tried("levels")).toEqual({ given: GREEN, made: GREEN });
+  });
+
   it("lets textures be replaced, written to and dropped while others are half uploaded", async () => {
     expect(await tried("meanwhile")).toEqual({ atOnce: [GREEN, GREEN], later: [GREEN, GREEN], dropped: ["dropped"] });
   });
@@ -96,6 +100,12 @@ describe("a viewer", { timeout: 60_000 }, () => {
       unknown: "The viewer has no shading named nobody: add it with viewer.shading first.",
       value: "The shading plain declares no value shine.",
       uneven: "The mesh bad has 45 vertices and 3 numbers of uvs, which needs 2 per vertex.",
+      ragged: "The mesh bad has 4 numbers of positions, which needs 3 per vertex.",
+      index: "The mesh bad has 45 vertices, and its indices refer to vertex 45.",
+      box: "The mesh bad has a box that is not finite.",
+      place: "The mesh left is drawn with a place that is not finite.",
+      lines: "The overlay on left has 2 lines and 6 numbers of ends, which needs 6 for each.",
+      shrunk: "The texture bad is 4 by 4 and cannot be drawn at 3 by 2, which does not divide it.",
       texture: "The texture bad is 4 by 4 in rgba8: 64 bytes, and 8 were given.",
       outside: "2 by 1 texels at 1, 0 are not all in dot, or are not all given.",
       narrow: "The texture bad is 6 by 4 in bc7, and WebGL needs whole blocks of 4 by 4: pass it as rgba8.",
@@ -131,7 +141,7 @@ describe("a viewer", { timeout: 60_000 }, () => {
     expect(after).toEqual(before);
   });
 
-  it("follows its canvas's size", async () => {
-    expect(await tried("resized")).toEqual({ before: [200, 160], after: [300, 160] });
+  it("follows its canvas's size, and draws the last frame again if there is no new one", async () => {
+    expect(await tried("resized")).toEqual({ before: [200, 160], after: [300, 160], unchanged: true });
   });
 });

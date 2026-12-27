@@ -54,7 +54,13 @@ async function open(name: string, bytes: Promise<ArrayBuffer>): Promise<void> {
 
 function show(next: Opened): void {
   viewer.drop(model);
-  next.hand(viewer);
+  try {
+    next.hand(viewer);
+  } catch (error) {
+    viewer.drop(next);
+    model.hand(viewer);
+    throw error;
+  }
   model = next;
   camera.focus(whole(next));
   told.textContent = `${next.parts.length} ${next.parts.length === 1 ? "part" : "parts"}, ${next.textures.length} textures`;

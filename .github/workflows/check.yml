@@ -11,7 +11,7 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   page:
@@ -22,10 +22,10 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 22
           cache: npm
@@ -34,12 +34,13 @@ jobs:
       - run: npm run check
       - run: npm test
       - if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: pictures-${{ matrix.os }}
           path: tests/pictures/told
           if-no-files-found: ignore
 
+  # With `scena-wire`, this tests the rules of the whole repository, in `tools/checks`.
   crate:
     strategy:
       fail-fast: false
@@ -48,49 +49,37 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - run: rustup show active-toolchain || rustup toolchain install
       - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
-      - run: cargo test --locked --workspace
       - run: cargo test --locked --workspace --all-features
-      - run: cargo doc --locked --workspace --all-features --no-deps
+      - run: cargo test --locked -p scena-wire
+      - run: cargo doc --locked -p scena-wire --all-features --no-deps
+        env:
+          RUSTDOCFLAGS: -D warnings
 
   oldest-rust:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    env:
+      RUSTUP_TOOLCHAIN: "1.88.0"
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - run: rustup toolchain install 1.88.0 --profile minimal
-      - run: cargo +1.88.0 check --locked --workspace --all-features
+      - run: cargo check --locked -p scena-wire --all-features
 
   dependencies:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - uses: taiki-e/install-action@3328af5eba544895bc817bd4df6191f8fe3e88b6
         with:
           tool: cargo-deny
       - run: cargo deny --locked check licenses advisories sources bans
-
-  # A fork has no access to the private crate this job needs, so a maintainer runs it before merging.
-  rules:
-    if: github.repository == 'tonewright/scena' && github.event.pull_request.head.repo.fork != true
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/metronome
-        with:
-          client-id: ${{ vars.DEPENDENCIES_APP_CLIENT_ID }}
-          private-key: ${{ secrets.DEPENDENCIES_APP_PRIVATE_KEY }}
-      - run: cargo clippy --locked --manifest-path tools/checks/Cargo.toml --all-targets -- -D warnings
-      - run: cargo test --locked --manifest-path tools/checks/Cargo.toml

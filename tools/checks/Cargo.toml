@@ -1,19 +1,19 @@
 [package]
 name = "checks"
-version = "0.0.0"
-edition = "2021"
-description = "Checks the rules in CLAUDE.md with Metronome"
-license = "GPL-3.0-or-later"
-publish = false
+description = "Checks the rules of CLAUDE.md that a machine can check, with Metronome"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+rust-version.workspace = true
 
-[workspace]
+[lints]
+workspace = true
 
 [dev-dependencies]
-metronome = { git = "https://github.com/tonewright/metronome", rev = "1ccb1468608e3b721d56a9774759d2e5586076bf" }
+metronome.workspace = true
 
 [[test]]
 name = "rules"
 path = "rules.rs"
-
-[profile.dev]
-opt-level = 1

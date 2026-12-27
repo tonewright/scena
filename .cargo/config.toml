@@ -1,6 +1,2 @@
-# Use the git command line to fetch the private Metronome crate, because it has the credentials.
-[net]
-git-fetch-with-cli = true
-
 [target.x86_64-pc-windows-msvc]
 linker = "rust-lld"

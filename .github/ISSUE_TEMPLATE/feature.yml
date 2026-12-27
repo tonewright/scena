@@ -1,0 +1,15 @@
+name: Suggest something
+description: Something a shading cannot do, or an interface that is hard to use
+body:
+  - type: textarea
+    id: job
+    attributes:
+      label: What you want to do
+      description: The task, and how you do it today.
+    validations:
+      required: true
+  - type: textarea
+    id: others
+    attributes:
+      label: Who else would use it
+      description: Scena adds what models from unrelated games would use. If only one game needs it, write it in your own shading.

@@ -1,16 +1,11 @@
 ## What changes
 
-Say what changes for a program that uses Scena, and why. Link the issue if there is one.
+What a program can now draw, or what is no longer wrong or slow.
 
-## Checked
+## Checklist
 
-- [ ] The checks of `CONTRIBUTING.md` pass
-- [ ] Every kept picture is the same, or the commit says which changed and why
-- [ ] `npm run bench` before and after, where speed could change
-- [ ] No third-party model or texture, and no local file path
-
-## Docs
-
-- [ ] Docs this change makes wrong are updated, with their rows in `DECISIONS.md`
-
-A contribution is licensed under GPL-3.0-or-later.
+- [ ] The [checks](https://github.com/tonewright/scena/blob/main/CONTRIBUTING.md#checks) pass
+- [ ] The kept pictures are the same, or the description says which changed and why
+- [ ] `npm run bench` before and after, if speed could change
+- [ ] The docs are still true, and `NOTICES.md` names any code from elsewhere
+- [ ] The change holds no model or texture from elsewhere and no path from your machine

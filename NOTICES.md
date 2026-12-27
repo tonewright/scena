@@ -1,7 +1,5 @@
 # Notices
 
-**Status:** built, 2026-12-26. Third-party work Scena uses, and what a program that ships it must include.
-
 Scena itself is [GPL-3.0-or-later](LICENSE), Copyright 2026 stringwright.
 
 The browser library has no dependencies, so a program that ships it has only Scena's licence to meet.
@@ -15,4 +13,4 @@ The Rust crate's direct dependencies are below. `cargo tree -p scena-wire --all-
 | `rayon`, with the `parallel` feature | copying on several cores | MIT or Apache-2.0 |
 
 `cargo deny --locked check licenses` rejects any licence not on the list in `deny.toml`. Development uses Vite, Vitest,
-TypeScript and pngjs, and Playwright's Chromium to draw the pictures. None of them ships.
+TypeScript, pngjs and Metronome, and Playwright's Chromium to draw the pictures. None of them ships.

@@ -1,6 +1,6 @@
 # Scena's design
 
-**Status:** partly built, 2026-12-26. What belongs in Scena, its source folders, its decisions with the alternatives rejected, and planned work.
+**Status:** built, 2026-12-27. What belongs in Scena, its source folders, and its decisions with the alternatives rejected. The [roadmap](../ROADMAP.md) has what may come next.
 
 ## Scope
 
@@ -25,7 +25,8 @@ Each folder of `src` may import only from folders above it in this table. The ex
 | Folder | Contains |
 | :--- | :--- |
 | `math` | vectors, matrices, boxes |
-| `colour`, `contract` | sRGB and linear light; the types a caller writes: mesh, texture, shading, frame |
+| `contract` | the types a caller writes: mesh, texture, shading, frame |
+| `colour` | sRGB and linear light |
 | `camera`, `keys`, `glsl` | the orbit camera and its pointer controls; applying shape keys; GLSL shared by every shader |
 | `gpu` | the WebGL context and its bindings; programs, textures, geometry, render targets |
 | `passes` | one file per pass. Each draws a `Stage`: a frame with its meshes posed and its draws resolved |
@@ -86,18 +87,9 @@ separate entry points, loaded only when imported.
     uploaded at once, because one replaced on every frame would otherwise never be drawn. *Rejected: copying `data` first,
     which held the page 17 to 27 ms on real models. Rejected: a part per timer tick without waiting for the GPU, which held
     it 23 ms when the GPU fell behind. Rejected: a worker, which needs its own WebGL context.*
-
 17. **A viewer that is not drawing frees what it can make again.** The buffers a picture is drawn in take about 60 bytes per
     pixel, more than most models. They are freed after two seconds without a frame, or at once when the page is hidden. The
-    next frame makes them again, about 15 ms later than usual. The flat viewer keeps 64 MB of the sheets shown before, for 30
+    next frame makes them again and [takes longer](BENCHMARKS.md#2026-12-26-memory). The flat viewer keeps 64 MB of the sheets shown before, for 30
     seconds. *Rejected: drawing the picture in strips to need a quarter of the multisampled buffer, because every draw is
     repeated for each strip and a frame took two to four times as long. Rejected: a method the caller must call, which is
     forgotten.*
-
-## Planned
-
-- **Shadings with their own passes**, once two games need one: hair drawn over eyes, stencilled eyebrows, blurred skin.
-- **Texture arrays**, for a material that picks among more textures than a shading may read.
-
-Under consideration: cloth and soft-body motion written as shape keys, an animation helper beside `controls`, environment
-light, several views of one model in one context, WebGPU.

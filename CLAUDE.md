@@ -1,10 +1,10 @@
 # Working in Scena
 
-**Status:** built, 2026-12-26. The rules for people and agents working in this repository.
+The rules of this repository, for people and agents alike. [CONTRIBUTING](CONTRIBUTING.md) has the commands to run and the
+commit format.
 
 Scena draws textured models in a web page, with a shading its caller writes for each part. It is a library for any program
-that shows models from a game or a tool. Timbre, a mod manager, is its first user. Scena draws parts; it does not know what a
-part is.
+that shows models from a game or a tool. It draws parts; it does not know what a part is.
 
 ## Before you start
 
@@ -47,15 +47,14 @@ part is.
   `local/`, which Git ignores.
 - **Few dependencies.** The browser library has none at run time. The commit that adds one says why.
 
-`npm test` checks the imports, file sizes and names of the TypeScript, and that the docs' examples compile.
-`cargo test --manifest-path tools/checks/Cargo.toml` checks the same limits for the Rust crate, plus licence headers, machine
-paths in files, and the docs' status, length, links and index. It uses a crate that is not public yet, so a maintainer runs
-it. Files over a limit are listed in `tools/checks/over.txt`; do not add to it.
+`npm test` checks the imports, file sizes and names of the TypeScript, and that the TypeScript examples in the README and
+SHADINGS compile. `cargo test -p checks` checks the same limits for the Rust crate, plus licence headers, machine paths in
+files, and the docs' status, length, links and index. Files over a limit are listed in `tools/checks/over.txt`; do not add to
+it.
 
 ## Working
 
-- Finish one feature or fix at a time, with its tests and docs. [CONTRIBUTING](CONTRIBUTING.md) lists the checks and the
-  commit format.
+- Finish one feature or fix at a time, with its tests and docs.
 - Someone other than the author reviews a substantial change for code, architecture and performance. The author may review a
   small one. The commit names only reviews that were done.
 - Record a change to the interface in DESIGN in the same commit, with the alternatives rejected.
@@ -66,6 +65,5 @@ it. Files over a limit are listed in `tools/checks/over.txt`; do not add to it.
 
 - A **subject doc** describes how a part works now. A **decision** records a choice and its alternatives. A **record** is
   only appended to. State each fact once and link to it. Leave history to Git.
-- A doc opens with `**Status:**`, one of built, partly built, design, superseded or record, a date and what it covers,
-  under 300 characters. It has at most 24,000 characters of text outside code blocks and 200 lines, and a row in
-  DECISIONS.
+- A doc in `docs/` opens with `**Status:**`, one of built, partly built, design, superseded or record, a date and what it
+  covers, under 300 characters. It has at most 200 lines, and a row in DECISIONS.

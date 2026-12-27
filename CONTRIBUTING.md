@@ -1,72 +1,65 @@
 # Contributing to Scena
 
-**Status:** built, 2026-12-26. How to report a problem, the checks a change must pass, and how to write its commit.
+Bug reports, questions and fixes are welcome. Before a larger change, read [what belongs here](docs/DESIGN.md#scope) and
+open an issue. You need Node 22.18 or later, Rust installed with rustup, and the browser the pictures are drawn in:
 
-Read [the rules](CLAUDE.md) and [what belongs in Scena](docs/DESIGN.md#scope), then look up your subject in [the
-index](DECISIONS.md). Fork the repository and put one change on a branch.
-
-## Report a problem
-
-Open an [issue](https://github.com/tonewright/scena/issues) with your browser, your GPU, any console error and the smallest
-code that shows it. Do not attach a model you may not share. Report a security problem privately: on GitHub, open
-**Security**, then **Report a vulnerability**.
-
-## Set up
-
-You need Node 22.18 or later, Rust through rustup, and the browser the pictures are drawn in:
-
-```
+```sh
 npm install
 npx playwright-core install chromium
 ```
 
-`npm run play` opens the playground, which the [README](README.md#try-it) describes.
+`npm run play` starts the playground and prints its address. It opens `.glb` files, and `scena-wire` payloads saved as
+`.scna`: drop one on the page, or keep it in `local/`.
 
 ## Checks
 
-While working, run only the tests you need, for example `npx vitest run src/keys`. Before a commit, run all of these:
+While you work, run only the tests you need, such as `npx vitest run src/keys`. Before you open a pull request, run these:
 
-```
+```sh
 npm run check
 npm test
 cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 cargo test --locked --workspace --all-features
 ```
 
-- **If a picture changes**, the new one is written to `tests/pictures/told/`. Compare it with the one in
-  `tests/pictures/kept/`. If the change is intended, run `npm run bless` to accept it. Pictures are drawn by Chromium's
-  software renderer, so your GPU does not affect them. A new Playwright version may; commit that upgrade separately.
-- **If speed could change**, run `npm run bench` before and after.
-- **If a program using Scena would notice**, add a line to the [CHANGELOG](CHANGELOG.md).
-- **If a dependency changes**, also run `cargo deny --locked check licenses advisories sources bans` and `npm audit`.
-- **If the README's picture should change**, run `npm run hero` to draw it again.
+The tests include [the rules](CLAUDE.md) that a machine can check. Do not run `cargo fmt` or a formatter for TypeScript: the
+code is formatted by hand.
 
-[The workflow](.github/workflows/check.yml) runs these checks on Windows and Linux. It also builds the crate with Rust 1.88,
-the oldest version it supports.
+| If you change | Also |
+| :--- | :--- |
+| A picture | compare the new one in `tests/pictures/told` with the old one in `tests/pictures/kept`. If you meant it, run `npm run bless` |
+| Speed | run `npm run bench` [before and after](docs/BENCHMARKS.md#comparing) |
+| The payload's bytes | update [WIRE](docs/WIRE.md), and run `cargo test` with the environment variable `BLESS` set to `1` to write the test's payload again |
+| The README's picture | run `npm run hero` to draw it |
+| Something a program would notice | add a line to the [changelog](CHANGELOG.md) |
+| A dependency | `cargo install cargo-deny`, then `cargo deny --locked check licenses advisories sources bans`, and `npm audit` |
 
-A maintainer runs one more check, of the docs' status lines, length and links and of the Rust licence headers. It uses a
-crate that is not public yet:
+The pictures are drawn by Chromium's software renderer, so your GPU does not change them. A new Playwright may: commit that
+upgrade on its own.
 
-```
-cargo test --locked --manifest-path tools/checks/Cargo.toml
-```
+[CI](.github/workflows/check.yml) runs the checks on Windows and Linux, and builds the crate with Rust 1.88. [A weekly
+run](.github/workflows/weekly.yml) looks for new advisories.
+
+Use models and textures you made yourself. Do not commit a game's files or a path from your machine. You can list words that
+must not reach the repository in `local/unsaid.txt`, one a line: Git ignores that file, and the tests read it.
 
 ## Commits
 
-A commit holds one complete change with its tests and docs. Its subject is a Conventional Commit of at most 72 characters:
-`type(scope): what is now true`. The type is `feat`, `fix`, `perf`, `refactor`, `docs`, `test`, `build`, `ci`, `chore` or
-`revert`. The scope is optional: a folder of `src`, `scena-wire`, `playground`, `bench` or a doc's name, in lowercase. Do not
-use `!`.
+One commit holds one whole change, with its tests and docs. The subject is a [Conventional
+Commit](https://www.conventionalcommits.org) of at most 72 characters: `type(scope): what is now true`. The type is `feat`,
+`fix`, `perf`, `refactor`, `docs`, `test`, `build`, `ci`, `chore` or `revert`. The scope is a folder of `src`, `scena-wire`,
+`playground`, `bench` or a doc, in lower case; it can be left out. Do not use `!`.
 
-The body gives the cause, any measurements, which pictures changed and why, and what was left out. End with these trailers:
+The body gives the cause, the times before and after if speed is the point, which pictures changed and why, and what was
+left out. The trailers follow:
 
-| Trailer | On |
+| Trailer | When |
 | :--- | :--- |
-| `Release-note` | a `feat`, `fix` or `perf` that a program using Scena would notice: one sentence of at most 140 characters, or `none` before the first release |
-| `Issue`, `Regressed-by` | a change that closes an issue or fixes a regression |
-| `Reviewed` | every commit, last, added by a maintainer: the reviews that were done |
+| `Release-note` | on a `feat`, `fix` or `perf` that a program would notice: one sentence of at most 140 characters, or `none` before the first release |
+| `Issue`, `Regressed-by` | when the commit answers one |
+| `Reviewed` | on every commit on `main`, last: the reviews that took place. The maintainer who merges it adds this |
 
-## Licence
+Do not add lines that credit a tool.
 
-Contributions are licensed under [GPL-3.0-or-later](LICENSE). Code derived from another project keeps its notices, and
-[NOTICES](NOTICES.md) names the project, its licence and what was taken.
+A contribution is under [GPL-3.0-or-later](LICENSE). If you bring in code from elsewhere, keep its notices and name it in
+[NOTICES](NOTICES.md).

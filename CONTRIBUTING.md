@@ -1,15 +1,14 @@
 # Contributing to Scena
 
-Bug reports, questions and fixes are welcome. Before a larger change, read [what belongs here](docs/DESIGN.md#scope) and
-open an issue. You need Node 22.18 or later, Rust installed with rustup, and the browser the pictures are drawn in:
+Bug reports, questions and fixes are welcome. For larger changes, read [the scope](docs/DESIGN.md#scope)
+and open an issue first. Install Node.js 22.18 or later and Rust through rustup.
 
 ```sh
-npm install
-npx playwright-core install chromium
+npm ci
+npx playwright-core install --with-deps chromium
 ```
 
-`npm run play` starts the playground and prints its address. It opens `.glb` files, and `scena-wire` payloads saved as
-`.scna`: drop one on the page, or keep it in `local/`.
+See [the playground](README.md#try-the-playground) to try a model.
 
 ## Checks
 
@@ -56,7 +55,7 @@ left out. The trailers follow:
 
 | Trailer | When |
 | :--- | :--- |
-| `Release-note` | on a `feat`, `fix` or `perf` that a program would notice: one sentence of at most 140 characters, or `none` before the first release |
+| `Release-note` | on a `feat`, `fix` or `perf` that a program would notice: one sentence of at most 140 characters |
 | `Issue`, `Regressed-by` | when the commit answers one |
 | `Reviewed` | on every commit on `main`, last: the reviews that took place. The maintainer who merges it adds this |
 

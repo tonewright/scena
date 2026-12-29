@@ -2,10 +2,10 @@
 
 **Status:** built, 2026-12-26. How to write a shading: what it declares, what its GLSL can read, and common problems.
 
-Make a shading with `shading({ … })` and add it with `viewer.shading(it)`. Make its materials with `it.material({ … })`;
-TypeScript checks their textures and values.
+Create a shading with `const look = shading({ … })`, register it with `viewer.shading(look)`
+and bind textures and values with `look.material({ … })`. TypeScript checks the bindings.
 
-Write GLSL ES 3.00. Scena adds `#version`, the precision and `main`; `float` is `highp`.
+Write GLSL ES 3.00. Scena supplies `#version`, `main` and `highp` precision for floats.
 
 | Field | Type | In GLSL |
 | :--- | :--- | :--- |

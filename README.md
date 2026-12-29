@@ -1,11 +1,11 @@
 <h1 align="center">Scena</h1>
 
-<p align="center">Draw textured models in a web page, each part with shading you write.</p>
+<p align="center">A WebGL 2 model viewer with custom shading for each part.</p>
 
 <p align="center">
   <a href="https://github.com/tonewright/scena/actions/workflows/check.yml"><img src="https://github.com/tonewright/scena/actions/workflows/check.yml/badge.svg?branch=main&amp;event=push" alt="Check Scena"></a>
   <img src="https://img.shields.io/badge/WebGL-2-d9c08a?labelColor=161920" alt="WebGL 2">
-  <img src="https://img.shields.io/badge/dependencies-none-d9c08a?labelColor=161920" alt="No dependencies">
+  <img src="https://img.shields.io/badge/browser_dependencies-none-d9c08a?labelColor=161920" alt="No browser runtime dependencies">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-d9c08a?labelColor=161920" alt="GPL-3.0-or-later"></a>
 </p>
 
@@ -19,41 +19,45 @@
 
 ![A wireframe fades into the shaded hand of Cadenza Body](docs/images/hand.png)
 
-*Scena renders the Cadenza Body hand with a custom shading that traces the edges of each triangle.*
+*A custom shading traces the triangles on the Cadenza Body hand.*
 
-You pass meshes and textures as typed arrays, and a few lines of GLSL for the look of each part. Scena adds the camera,
-shadows, ambient occlusion, outlines, bloom, picking and overlays. It is for viewers and tools that show models from games.
+Scena draws textured models in a canvas. Pass meshes and textures as typed arrays, then choose the built-in
+`plain` material or [write a shading](docs/SHADINGS.md) in GLSL. Both can appear in the same frame.
 
-- **Your own shading.** Write GLSL for a surface and its lighting. TypeScript checks the materials that use it, and you can
-  replace it while it is on screen.
-- **Models as they are.** A mesh states its up axis, facing, handedness and winding, so you convert nothing. It can have
-  shape keys and eight bones per vertex, and textures in BC1 to BC5 and BC7 where the GPU reads them.
-- **Fast.** A character of 160,000 vertices takes [0.5 to 1.4 ms](#performance) of GPU time. When nothing changes, nothing
-  is drawn. Large textures are uploaded in parts, so the page keeps responding.
+- **Inspect** a model with camera controls, picking, outlines and overlays. Use `FlatViewer` to inspect a single texture.
+- **Animate** meshes with shape keys and up to eight bone weights per vertex. Each mesh declares its own coordinate system.
+- **Light** the scene with shadows, ambient occlusion, exposure, filmic tone mapping and bloom.
+
+The browser package has no runtime dependencies. The optional [Rust writer](docs/WIRE.md) sends meshes,
+shape keys and textures to the viewer in one binary payload.
 
 ## Install
 
+Use Node.js 22.18 or later and a bundler such as [Vite](https://vite.dev).
+Download `tonewright-scena-0.1.0.tgz` from [Scena 0.1.0](https://github.com/tonewright/scena/releases/tag/v0.1.0).
+The archive includes ES modules, TypeScript declarations and source maps.
+
 ```sh
-npm install github:tonewright/scena
+npm install ./tonewright-scena-0.1.0.tgz
 ```
 
-Scena is new and its interface will change. npm builds it from GitHub with Node 22.18 or later, and your lock file keeps the
-commit you got. npm 12 needs `--allow-git=root` too. Your page needs a bundler, such as [Vite](https://vite.dev).
+The browser needs ES2022, WebGL 2 and `EXT_color_buffer_float`. CI runs the rendering tests in Chromium
+on Windows and Linux. The interface may change before 1.0.
 
-The browser needs ES2022, WebGL2 and `EXT_color_buffer_float`. Scena is tested only in Chromium,
-not in Firefox or Safari. On a touch screen you can turn a model, but not zoom or pan.
-
-To try it without a page of your own, run the playground, open the address it prints and drop a `.glb` file on it:
+### Try the playground
 
 ```sh
-git clone https://github.com/tonewright/scena && cd scena
-npm install
+git clone --branch v0.1.0 https://github.com/tonewright/scena
+cd scena
+npm ci
 npm run play
 ```
 
+Open the printed address and drop a `.glb` or `.scna` file onto the page.
+
 ## Examples
 
-Draw a red cube that you can turn. CSS sets the canvas's size:
+Use this canvas in `index.html`. The code in `main.ts` draws a red cube you can rotate.
 
 ```html
 <canvas style="width: 100%; height: 100vh"></canvas>
@@ -82,14 +86,13 @@ viewer.frames(({ aspect }) => ({
 }));
 ```
 
-Drag to turn, scroll to zoom, and drag with Shift or the right button to pan.
+Drag to rotate, scroll to zoom and Shift-drag or right-drag to pan. Touch supports rotation only.
 
-You add meshes, textures and shadings once, by name. Each frame then describes everything to draw, so:
+Register resources once. Each frame describes the whole view.
 
-- **Call `viewer.changed()`** when something in the frame changes. Nothing is drawn otherwise.
-- **Never change a frame, or anything in it, after you pass it.** Materials, poses, weights and overlays are compared by
-  reference, so make a new object or array instead.
-- **Keep a texture's `data` as it is** until `await viewer.ready()` returns, because it is uploaded in parts.
+- Call `viewer.changed()` after an edit. Scena combines changes into one draw on the next animation frame.
+- Use new objects for changed materials, poses, weights and overlays. Scena compares them by reference.
+- Keep texture data intact until `await viewer.ready()` finishes. Large uploads span several frames.
 
 | Task | Start with |
 | :--- | :--- |
@@ -103,11 +106,10 @@ You add meshes, textures and shadings once, by name. Each frame then describes e
 | Save a picture | `viewer.capture` |
 | Show one texture flat, by channel and mip level | `FlatViewer`, from `@tonewright/scena/flat` |
 | Add everything again after the browser drops the WebGL context | `viewer.restored` |
-| Free everything | `viewer.dispose`, and `dispose` of the `controls` |
+| Release the viewer and its input handlers | `camera.dispose()`, then `viewer.dispose()` |
 
-Cameras and boxes are in Scena's space: right-handed, Z up, facing +Y. Matrices are column-major. Lights are fixed to the
-camera, so they stay put as the model turns. The doc comments in [`frame.ts`](src/contract/frame.ts) and
-[`viewer.ts`](src/viewer/viewer.ts) have the details, and your editor shows them.
+Cameras and boxes use right-handed coordinates with Z up and +Y forward. Matrices are column-major.
+Light directions are camera-relative. See [Frame](src/contract/frame.ts) and [Viewer](src/viewer/viewer.ts).
 
 <details>
 <summary><strong>Write a shading</strong> · Two tones, with a ramp texture if there is one</summary>
@@ -137,9 +139,8 @@ viewer.texture("soft", { format: "rgba8", width: 4, height: 1, srgb: false, data
 export const yellow = toon.material({ colour: css("#d9a33c"), textures: { ramp: "soft" }, values: { deep: css("#8c3b2a") } });
 ```
 
-`viewer.shading(it)` adds a shading later, or replaces the one of the same name. If it does not compile, the error gives the
-line in your GLSL and the old one stays. [SHADINGS](docs/SHADINGS.md) lists what a shading can read, and shows how to write a
-layer: an effect, such as frost, that works over any shading.
+Use `viewer.shading(toon)` to replace a shading by name. If compilation fails, Scena reports the GLSL line
+and keeps the previous shading. See [Writing a shading](docs/SHADINGS.md) for layers and lighting inputs.
 
 </details>
 
@@ -147,7 +148,7 @@ layer: an effect, such as frost, that works over any shading.
 <summary><strong>Send models from Rust</strong> · One payload the page reads without copying</summary>
 
 [`scena-wire`](crates/scena-wire) writes meshes, shape keys and textures into one [payload](docs/WIRE.md). Add it with
-`cargo add --git https://github.com/tonewright/scena scena-wire`. It needs Rust 1.88 or later.
+`cargo add --git https://github.com/tonewright/scena --tag v0.1.0 scena-wire`. It needs Rust 1.88 or later.
 
 ```rust
 use scena_wire::{Mesh, Payload, Space};
@@ -160,14 +161,17 @@ fn triangle() -> Result<Vec<u8>, scena_wire::Error> {
 }
 ```
 
-The page adds it to a viewer:
+The page reads the buffer and adds its resources to a viewer.
 
 ```ts
 import type { Viewer } from "@tonewright/scena";
 import { load, read } from "@tonewright/scena/wire";
 
 export async function open(viewer: Viewer, url: string): Promise<void> {
-  load(viewer, read(await (await fetch(url)).arrayBuffer()));
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`Model request failed with HTTP ${response.status}.`);
+  load(viewer, read(await response.arrayBuffer()));
+  await viewer.ready();
 }
 ```
 
@@ -175,26 +179,18 @@ export async function open(viewer: Viewer, url: string): Promise<void> {
 
 ## Performance
 
-| A character of 160,000 vertices in 44 parts | GPU time |
-| :--- | ---: |
-| Only a highlight changes | 0.46 to 0.50 ms |
-| The camera turns | 0.60 to 0.69 ms |
-| A new pose | 0.61 to 0.69 ms |
-| A new shape key weight | 1.2 to 1.4 ms |
-
-At 2568 × 1636 pixels on an NVIDIA RTX 4090, with shadow, occlusion, outline and bloom. No integrated GPU has been measured.
-[Benchmarks](docs/BENCHMARKS.md) has loading times, memory and how to measure your own machine.
+For a generated model with 160,000 vertices in 44 draws, a new pose took 0.775 ms of median GPU time
+on Windows and 0.830 ms on Ubuntu under WSL2. Both used the same RTX 4090 at 2568 × 1636.
+These timings exclude presentation. See [benchmarks](docs/BENCHMARKS.md) for startup, variation and test conditions.
 
 ## Limits
 
-- **It reads no model files.** You pass arrays. The playground's `.glb` reader is an example, not part of the library.
-- **It plays no animations.** You pass the pose of each frame.
-- **Transparent parts show a fine grain** close up. In return, you never sort them.
-- **It is for one model or a few**, with no culling, instancing or environment maps. For a whole scene, use
-  [three.js](https://threejs.org) or [Babylon.js](https://www.babylonjs.com).
+- The host loads model files and supplies each pose. The playground includes a sample `.glb` reader.
+- Transparent surfaces can show fine grain at close range. They need no draw sorting.
+- Scena targets one model or a small group. It has no scene culling, instancing or environment maps.
 
 ## Project
 
-[Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Credits](NOTICES.md)
+[Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Notices](NOTICES.md)
 
-Licensed under [GPL-3.0-or-later](LICENSE). A program you distribute with Scena in it must be under the GPL too.
+Licensed under [GPL-3.0-or-later](LICENSE).

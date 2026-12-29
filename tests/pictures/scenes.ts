@@ -98,6 +98,30 @@ vec3 shade(Surface s, Light l, vec3 under) {
 });
 
 export const SCENES: Readonly<Record<string, Scene>> = {
+  "silhouette and contact": (viewer, size) => {
+    const relief = shading({
+      name: "relief",
+      shade: `
+vec3 shade(Surface s, Light l) {
+  float rim = silhouette(s.normal, 6.0);
+  float blocked = contact_shadow(l.key, 28.0);
+  return vec3(rim, blocked, 0.12 + 0.22 * max(dot(s.normal, l.key), 0.0));
+}`,
+    });
+    viewer.shading(relief);
+    viewer.mesh("knot", knot(2, 3, 0.32));
+    return { ...seen(viewer, size, ["knot"]), draws: [{ mesh: "knot", material: relief.material({}) }] };
+  },
+
+  "soft lines": (viewer, size) => {
+    viewer.mesh("knot", knot(2, 3, 0.32));
+    return {
+      ...seen(viewer, size, ["knot"]),
+      draws: [{ mesh: "knot", material: plain.material({ colour: paper }) }],
+      outline: { ...line, inside: "soft" },
+    };
+  },
+
   "three looks": (viewer, size) => {
     viewer.shading(toon);
     viewer.shading(velvet);
@@ -116,12 +140,6 @@ export const SCENES: Readonly<Record<string, Scene>> = {
       scene: { toon: toon.lit({ edge: 0.04 }) },
       outline: line,
     };
-  },
-
-  "hero": (viewer, size) => {
-    const { draws, ...frame } = SCENES["three looks"](viewer, size);
-    const box: Box = { min: [-5.4, -0.8, -1.75], max: [5.4, 0.8, 1.55] };
-    return { ...frame, ...facing(box, size, -0.06), draws: draws.slice(1), finish: { floor: 0.3 } };
   },
 
   "layers and their lines": (viewer, size) => {

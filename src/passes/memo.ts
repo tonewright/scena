@@ -2,8 +2,8 @@ import type { Textures } from "../gpu/textures.ts";
 import type { Stage } from "./stage.ts";
 
 /**
- * Whether the inputs of the shadow and relief passes are the same as when they were last drawn. A highlight or a
- * shading's values do not count. Compares in place, without allocating.
+ * Compare the geometry and coverage inputs of the shadow and relief passes in place.
+ * A highlight or a shading's values do not count.
  */
 export class Memo {
   private readonly seen: number[] = [];
@@ -17,7 +17,6 @@ export class Memo {
     this.see(width);
     this.see(height);
     this.all(frame.camera.projection);
-    this.all(frame.light.key.to);
     let stood: Float32Array | null = null;
     for (const { draw, geometry, first, count, placed } of items) {
       if (placed.eyes !== stood) this.all((stood = placed.eyes));

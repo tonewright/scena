@@ -19,7 +19,7 @@ export function textWithin(layer: Layer, text: string): string {
   for (const one of [layer.surface, layer.shade]) for (const name of declared(one ?? "")) own.add(name);
   const read: Readonly<Record<string, object>> = { material: layer.values, scene: layer.scene };
 
-  const bare = blanked(text, COMMENTS);
+  const bare = withoutComments(text);
   const tokens = tokensOf(bare);
   const members = membersOf(tokens);
   let [out, from] = ["", 0];
@@ -33,14 +33,19 @@ export function textWithin(layer: Layer, text: string): string {
   return out + text.slice(from);
 }
 
+/** Leave identifiers and macro bodies intact when checking which passes a shading reads. */
+export function withoutComments(text: string): string {
+  return blanked(text, COMMENTS);
+}
+
 /** The macros `text` defines, which would otherwise stay defined in the text after it. */
 export function macrosOf(text: string): readonly string[] {
-  return [...blanked(text, COMMENTS).matchAll(MACROS)].map(([, name]) => name);
+  return [...withoutComments(text).matchAll(MACROS)].map(([, name]) => name);
 }
 
 /** Every name `text` declares outside its functions, macros included. */
 function declared(text: string): readonly string[] {
-  const tokens = tokensOf(blanked(blanked(text, COMMENTS), DIRECTIVES));
+  const tokens = tokensOf(blanked(withoutComments(text), DIRECTIVES));
   const names = [...macrosOf(text)];
   let i = 0;
   const is = (one: string) => tokens[i]?.text === one;

@@ -43,8 +43,9 @@ separate entry points, loaded only when imported.
 2. **Resources are added once; each frame is described in full.** Meshes, keys, textures and shadings are added by name.
    *Rejected: a scene graph, where the picture depends on every earlier change and the caller keeps its state twice.*
 3. **Changes are detected by reference.** A caller does not modify a frame or anything in it. The shadow map and occlusion
-   are redrawn only when something they are drawn from changes: the camera, the key light, a mesh's shape, pose or
-   transform, a triangle range, a cutout or the canvas size. A material is uploaded only when it is a new object. *Rejected:
+   are redrawn only when something they are drawn from changes: the camera, a mesh's shape, pose or transform, shadow
+   eligibility, a triangle range, a cutout or the canvas size. A change to the key direction invalidates only the shadow
+   map. A material is uploaded only when it is a new object. *Rejected:
    dirty flags, which callers forget to set.*
 4. **A shading is two functions**: `surface` describes the surface and `shade` lights it. Scena writes the rest of the
    shader, and compiler errors give the line in the author's text. *Rejected: a full fragment shader per shading, which
@@ -93,3 +94,11 @@ separate entry points, loaded only when imported.
     seconds. *Rejected: drawing the picture in strips to need a quarter of the multisampled buffer, because every draw is
     repeated for each strip and a frame took two to four times as long. Rejected: a method the caller must call, which is
     forgotten.*
+18. **Shadings can query visible depth.** [Silhouettes and contacts](SHADINGS.md) read the relief pass's depth.
+    The frame uses one texture unit for either depth or texture inspection. These views are mutually exclusive.
+    *Rejected: an extra depth pass or another sampler, which would reduce the number of textures a material can use.*
+    The normal buffer marks non-casters in alpha. When occlusion runs it carries the mark in a second channel.
+    A target with that channel costs one extra byte per pixel and stays allocated until resize or release.
+    This keeps visible surfaces in the silhouette without letting them cast contact shadows.
+    The optional soft inner line filters depth and normal changes along four axes before blending. A blur of the
+    finished image would soften texture detail and change coverage.

@@ -29,15 +29,17 @@ layout(std140) uniform scena_View {
   vec4 scena_ground;
   vec4 scena_size;
 };
-// Flags stored in the unused fourth component of each light's colour.
+// The fourth components of light directions and colours hold pass flags.
 #define scena_shadowed (scena_key.w > 0.5)
+#define scena_has_depth (scena_fill.w > 0.5)
+#define scena_masked (scena_fill_colour.w > 0.5)
 #define scena_occluded (scena_key_colour.w > 0.5)
 #define scena_show int(scena_sky.w)
 #define scena_show_channel int(scena_ground.w)`;
 export const VIEW_WORDS = 48 + 9 * 4;
 
 /** The bits of `scena_worn`: what a draw's material has. A shading's own textures use the bits from `own` on. */
-export const WORN = { base: 1, cut: 2, cutout: 4, blend: 8, shown: 16, shownSrgb: 32, own: 6 } as const;
+export const WORN = { base: 1, cut: 2, cutout: 4, blend: 8, shown: 16, shownSrgb: 32, nonCaster: 64, own: 7 } as const;
 
 /** A pixel's coverage, from the base colour's alpha and the cut. Every pass uses this rule. */
 export const COVERAGE = `

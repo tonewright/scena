@@ -39,7 +39,6 @@
     "build": "tsc -p tsconfig.build.json",
     "prepare": "npm run build",
     "check": "tsc",
-    "hero": "node docs/images/draw.ts",
     "test": "vitest run"
   },
   "devDependencies": {

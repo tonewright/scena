@@ -8,6 +8,8 @@ import type { Told } from "./page.ts";
 
 /** Every picture, with its width and height. */
 const PICTURES: Readonly<Record<string, readonly [number, number]>> = {
+  "silhouette and contact": [320, 280],
+  "soft lines": [320, 280],
   "three looks": [640, 300],
   "layers and their lines": [560, 180],
   "coverage": [420, 200],

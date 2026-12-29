@@ -17,10 +17,12 @@ export class View {
     gl.bufferData(gl.UNIFORM_BUFFER, this.words.byteLength, gl.DYNAMIC_DRAW);
   }
 
-  /**
-   * `shadowed` and `closed` are whether those two passes were drawn. If not, shadings read full light and no occlusion.
-   */
-  send({ frame: { camera, light, show }, width, height, scale }: Stage, toShadow: Mat4, shadowed: boolean, closed: boolean): void {
+  /** Upload the camera, lighting and available shadow and relief inputs for this frame. */
+  send(
+    { frame: { camera, light, show }, width, height, scale }: Stage,
+    toShadow: Mat4,
+    { shadowed, depth, closed, masked }: { shadowed: boolean; depth: boolean; closed: boolean; masked: boolean },
+  ): void {
     const { gl } = this.gpu;
     const { words } = this;
     words.set(camera.view, 0);
@@ -29,8 +31,8 @@ export class View {
     const row = (at: number, [x, y, z]: Vec3, w: number) => words.set([x, y, z, w], 48 + at * 4);
     row(0, unit(light.key.to), shadowed ? 1 : 0);
     row(1, light.key.colour, closed ? 1 : 0);
-    row(2, unit(light.fill.to), 0);
-    row(3, light.fill.colour, 0);
+    row(2, unit(light.fill.to), depth ? 1 : 0);
+    row(3, light.fill.colour, masked ? 1 : 0);
     row(4, unit(light.back.to), 0);
     row(5, light.back.colour, 0);
     row(6, light.sky, show === undefined ? 0 : show === "unlit" ? 1 : 2);

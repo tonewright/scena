@@ -53,6 +53,11 @@ describe("a shading with layers", () => {
     expect([silk, plush].map((look) => layered(look, oil).name)).toEqual(["silk+oil", "plush+oil"]);
   });
 
+  it("checks texture names after adding the layer prefix", () => {
+    const contact = layer({ name: "contact", textures: ["shadow"], surface });
+    expect(() => layered(silk, contact)).toThrow("names a texture contact_shadow, which is a reserved name");
+  });
+
   it("is refused for a layer used twice, a name used for two things, a fact with two types, or too many textures", () => {
     // @ts-expect-error: a shading without layers takes no layer values.
     expect(() => silk.material({}, { oil: {} })).toThrow("The shading silk has no layer oil");

@@ -1,11 +1,11 @@
 ## What changes
 
-What a program can now draw, or what is no longer wrong or slow.
+Describe the problem, the result and how to verify it.
 
 ## Checklist
 
-- [ ] The [checks](https://github.com/tonewright/scena/blob/main/CONTRIBUTING.md#checks) pass
-- [ ] The kept pictures are the same, or the description says which changed and why
-- [ ] `npm run bench` before and after, if speed could change
-- [ ] The docs are still true, and `NOTICES.md` names any code from elsewhere
-- [ ] The change holds no model or texture from elsewhere and no path from your machine
+- [ ] The [checks](https://github.com/tonewright/scena/blob/main/CONTRIBUTING.md#checks) pass.
+- [ ] I explained any changes to reference images.
+- [ ] I included before and after benchmarks if performance could change.
+- [ ] The docs are current and `NOTICES.md` credits any third-party code.
+- [ ] The change contains no third-party models, textures or machine paths.

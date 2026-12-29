@@ -1,16 +1,19 @@
 # Security
 
-Two parts of Scena may meet data you do not trust: `read`, which decodes a payload in the page, and the arrays you pass to a
-viewer. It is a security bug if either makes the page hang, crash or use far more memory than the data they were given.
+Report vulnerabilities privately through **Security → Report a vulnerability** on GitHub.
+Include the input, observed behaviour, browser and GPU. Attach only files you made yourself.
+Maintainers address fixes on `main`.
 
-A payload is checked as it is read, and a damaged one gives a `ScenaError`. Its size is the caller's to limit: a mesh or a
-texture takes as much memory on the GPU as in the payload, and up to a third more for mip levels. A block texture with only
-its largest level is stored as RGBA8 with mip levels, which takes up to eleven times its size.
+## Model data
 
-**A shading is code.** Its GLSL runs on the GPU of whoever opens the page, and a slow one can freeze their browser. Do not
-compile a shading from a stranger.
+Report hangs, crashes or disproportionate memory use when `read` decodes a payload or
+the viewer processes input arrays. The reader reports malformed payloads with `ScenaError`.
 
-The playground is an example for your own machine, not a service to publish.
+Limit input sizes before loading. Allow for GPU storage and mip levels. A block-compressed
+texture supplied with only its largest level expands to RGBA8 with mipmaps and can use
+about eleven times the original storage.
 
-Report a security bug in private on GitHub: **Security**, then **Report a vulnerability**. Say what you passed, what
-happened, and your browser and GPU. Attach only files you made yourself. Fixes are made on the latest commit of `main`.
+## Shaders and playground
+
+Run only trusted GLSL. Shadings execute on the visitor’s GPU and can freeze the browser.
+Keep the playground local. Its development server serves models from `local/`.

@@ -220,7 +220,7 @@ function tooMany(textures: readonly string[]): string {
 
 function refusing(what: string, name: string): (why: string) => never {
   return (why) => {
-    throw new ScenaError(`The ${what} ${name} ${why}.`);
+    throw new ScenaError(`The ${what} ${name} ${why}.`, { code: "INVALID_SHADING" });
   };
 }
 

@@ -43,7 +43,7 @@ export class Heats implements Pass {
     for (const heat of frame.over ?? []) {
       const geometry = meshes.get(heat.mesh);
       if (heat.kind !== "heat" || !geometry) continue;
-      if (heat.values.length !== geometry.vertices) throw new ScenaError(`The mesh ${heat.mesh} has ${geometry.vertices} vertices, and ${heat.values.length} heat map values were given.`);
+      if (heat.values.length !== geometry.vertices) throw new ScenaError(`The mesh ${heat.mesh} has ${geometry.vertices} vertices, and ${heat.values.length} heat map values were given.`, { code: "INVALID_OVERLAY" });
       const buffer = this.held.get(heat.values);
       geometry.bind();
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);

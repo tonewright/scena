@@ -119,7 +119,7 @@ function laid({ mesh, ends, colours, widths, dashed, dots }: Lines): Float32Arra
   const lines = widths.length;
   const rows = [["ends", ends, lines, 6], ["colours", colours, lines, 4], ["dashed", dashed, lines, 1], ["dots.at", dots?.at, dots?.sizes.length ?? 0, 3], ["dots.colours", dots?.colours, dots?.sizes.length ?? 0, 4], ["dots.hollow", dots?.hollow, dots?.sizes.length ?? 0, 1]] as const;
   for (const [what, data, of, each] of rows) {
-    if (data && data.length < of * each) throw new ScenaError(`The overlay on ${mesh} has ${of} ${what.startsWith("dots") ? "dots" : "lines"} and ${data.length} numbers of ${what}, which needs ${each} for each.`);
+    if (data && data.length < of * each) throw new ScenaError(`The overlay on ${mesh} has ${of} ${what.startsWith("dots") ? "dots" : "lines"} and ${data.length} numbers of ${what}, which needs ${each} for each.`, { code: "INVALID_OVERLAY" });
   }
   const count = lines + (dots?.sizes.length ?? 0);
   const words = new Float32Array(count * WORDS);

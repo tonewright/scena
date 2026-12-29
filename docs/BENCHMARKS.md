@@ -3,9 +3,10 @@
 **Status:** record, 2026-12-26. What a frame, loading a model, a pick and memory cost on one machine, and how to measure them on yours.
 
 `npm run bench` draws a generated character on your GPU in Playwright's Chromium ([install it first](../CONTRIBUTING.md)). It
-runs three times and prints `open` for each run. The other rows come from the third run: `reopen` and `held` are one
+runs three times and prints one JSON record in milliseconds. `open` includes all runs. The other timings use the third run.
+`reopen` and `held` are one
 measurement each, and the rest are medians of 60. Page time is the time spent in the `draw` call. GPU time comes from the
-GPU's timer query.
+GPU's timer query. A missing or disjoint GPU timer gives `null`.
 
 The character has 160,000 vertices with eight bone slots each, two of them weighted, and 319,200 triangles in 44 parts with a
 material each. It has 16 colour textures of 1024² and 4 normal maps of 512². It is drawn at 2568 by 1636 pixels with four

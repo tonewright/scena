@@ -18,7 +18,7 @@ export function standing(space: Space): Mat4 {
 
 function turned(space: Space): Mat4 {
   const [up, facing] = [ALONG[space.up], ALONG[space.facing]];
-  if (up.every((n, axis) => Math.abs(n) === Math.abs(facing[axis]))) throw new ScenaError(`A mesh cannot face ${space.facing} with ${space.up} up.`);
+  if (up.every((n, axis) => Math.abs(n) === Math.abs(facing[axis]))) throw new ScenaError(`A mesh cannot face ${space.facing} with ${space.up} up.`, { code: "INVALID_MESH" });
   const side = scaled(cross(facing, up), space.hand === "left" ? -1 : 1);
   return new Float32Array([side[0], facing[0], up[0], 0, side[1], facing[1], up[1], 0, side[2], facing[2], up[2], 0, 0, 0, 0, 1]);
 }
@@ -29,6 +29,6 @@ function turned(space: Space): Mat4 {
  */
 export function stood(space: Space, box: Box): Box {
   const stands = moved(standing(space), box);
-  if (!stands) throw new ScenaError("A box has a number that is not finite.");
+  if (!stands) throw new ScenaError("A box has a number that is not finite.", { code: "INVALID_MESH" });
   return stands;
 }

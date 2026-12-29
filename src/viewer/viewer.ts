@@ -13,16 +13,19 @@ import { unit, type Vec3 } from "../math/vector.ts";
 import { Loop } from "./loop.ts";
 import { Renderer, type Buffer } from "./renderer.ts";
 
+const DEFAULT_PIXEL_BUDGET = 4_200_000;
+const COMPILE_POLL_MS = 4;
+
 /** Options for a new `Viewer`. */
 export type Options = {
   /** Shadings to add at once. */
   readonly shadings?: readonly Shading[];
   /**
-   * Pixels drawn per CSS pixel along each side, 2 by default. The screen's pixel ratio is not used. 2 smooths shadow
+   * Positive finite pixels drawn per CSS pixel along each side, 2 by default. The screen's pixel ratio is not used. 2 smooths shadow
    * edges; 1 is faster.
    */
   readonly scale?: number;
-  /** The most pixels drawn, 4.2 million by default. On a larger canvas `scale` is reduced. */
+  /** Positive integer pixel budget, 4.2 million by default. On a larger canvas `scale` is reduced. */
   readonly most?: number;
 };
 
@@ -79,14 +82,16 @@ export class Viewer {
   /** The frame on the canvas, and the last one handed to `draw`. */
   private seen: Frame | null = null;
   private given: Frame | null = null;
-  private readonly told = new Set<ScenaError>();
+  private readonly told = new WeakSet<ScenaError>();
   private size = { width: 0, height: 0 };
 
   /**
-   * Throws a `ScenaError` without WebGL2 and float render targets. Returns before shaders have compiled. CSS sets the
+   * Throws a `ScenaError` for invalid sizing or without WebGL2 and float render targets. Returns before shaders have compiled. CSS sets the
    * canvas's size.
    */
-  constructor(readonly canvas: HTMLCanvasElement, { shadings = [], scale = 2, most = 4_200_000 }: Options = {}) {
+  constructor(readonly canvas: HTMLCanvasElement, { shadings = [], scale = 2, most = DEFAULT_PIXEL_BUDGET }: Options = {}) {
+    if (!Number.isFinite(scale) || scale <= 0) throw new ScenaError("Scale must be finite and positive.", { code: "INVALID_SIZE" });
+    if (!Number.isSafeInteger(most) || most < 1) throw new ScenaError("Pixel budget must be a positive integer.", { code: "INVALID_SIZE" });
     this.context = new Context(canvas);
     this.scale = scale;
     this.most = most;
@@ -351,7 +356,7 @@ export class Viewer {
   private geometry(name: string): Geometry | null {
     if (!this.renderer) return null;
     const mesh = this.renderer.meshes.get(name);
-    if (!mesh) throw new ScenaError(`The viewer has no mesh named ${name}.`);
+    if (!mesh) throw new ScenaError(`The viewer has no mesh named ${name}.`, { code: "INVALID_MESH" });
     return mesh;
   }
 
@@ -405,12 +410,12 @@ export class Viewer {
       this.answer();
       // Logged once each. The replaced shading stays in use, so nothing on screen shows the error.
       for (const why of this.renderer.surfaces.failures()) {
-        if (!this.told.has(why)) console.error(why.message);
+        if (!this.told.has(why)) console.error(JSON.stringify(why));
         this.told.add(why);
       }
       if (this.owed || this.renderer.surfaces.hasReplacement()) this.changed();
       if (isBusy) this.poll();
-    }, 4);
+    }, COMPILE_POLL_MS);
   }
 
   private answer(): void {
@@ -418,10 +423,13 @@ export class Viewer {
     if (!renderer) return;
     this.waiting = this.waiting.filter(({ names, all, hasTextures, done, failed }) => {
       try {
-        if (!names.every((name) => renderer.surfaces.isReady(name)) || !renderer.isReady(all) || !hasTextures(renderer)) return true;
+        // A pending program must not hide another program's failure from this waiter.
+        let compiled = true;
+        for (const name of names) if (!renderer.surfaces.isReady(name)) compiled = false;
+        if (!compiled || !renderer.isReady(all) || !hasTextures(renderer)) return true;
         done();
       } catch (why) {
-        this.told.add(why as ScenaError);
+        if (why instanceof ScenaError) this.told.add(why);
         failed(why);
       }
       return false;

@@ -81,13 +81,13 @@ export type Outline = {
 
 /** Effects applied to the whole picture. */
 export type Finish = {
-  /** Soften interior steps and reduce coverage patterns at fractional scales. Off by default. */
+  /** Soften interior steps and reduce coverage patterns at fractional render scales in CSS pixels. Off by default. */
   readonly smoothEdges?: boolean;
   /** Exposure in stops before bloom and tone mapping. Defaults to zero. Values outside [-16, 16] throw a ScenaError. */
   readonly exposure?: number;
   /** Linear RGB multipliers before bloom. Defaults to white. Each must be finite and in [0, 8] or drawing throws. */
   readonly balance?: Vec3;
-  /** Spread bright light across the image. Threshold and knee use exposed linear luminance. */
+  /** Spread bright light across the image. All fields must be finite and nonnegative. Threshold and knee use exposed linear luminance. */
   readonly bloom?: {
     readonly threshold: number;
     readonly strength: number;
@@ -96,7 +96,7 @@ export type Finish = {
     /** Half-width of a soft, filtered transition. Defaults to zero. Must be finite and between zero and threshold. */
     readonly knee?: number;
   };
-  /** Strength of the floor's reflection. */
+  /** Finite nonnegative strength of the floor's reflection. */
   readonly floor?: number;
   /** Use the standard curve (default), false to clamp, or "filmic" for softer shadows and a gradual highlight roll-off. */
   readonly tone?: boolean | "filmic";

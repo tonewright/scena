@@ -181,9 +181,27 @@ describe("a viewer", { timeout: 60_000 }, () => {
     expect(bare.drawElements).toBe(2);
   });
 
+  it("rejects invalid drawing sizes before allocating a context", async () => {
+    for (const code of await tried("invalidSizes")) expect(code).toBe("INVALID_SIZE");
+  });
+
+  it("reports failed texture allocation before WebGL binds a null texture", async () => {
+    expect(await tried("refusedTexture")).toEqual({ code: "GPU_LIMIT", gl: 0 });
+  });
+
+  it("reports an unobserved compile failure as one structured error", async () => {
+    await tried("unobserved");
+    const records = opened.said.filter(line => line.includes("SHADER_COMPILE"));
+    expect(records).toHaveLength(1);
+    expect(JSON.parse(records[0])).toEqual({
+      level: "error", source: "scena", code: "SHADER_COMPILE", message: "The shading broken does not compile.",
+    });
+  });
+
   it("keeps a shading until its replacement is ready, or for good if that does not compile", async () => {
     const { first, kept, second, why, after } = await tried("replaced");
     expect([first, kept, second, after]).toEqual([[255, 0, 0, 255], true, [0, 255, 0, 255], [0, 255, 0, 255]]);
+    expect(opened.said.filter(line => line.includes("SHADER_COMPILE"))).toEqual([]);
     expect(why).toMatch(/^ScenaError: The shading look does not compile\.\nERROR: shade, line 1:.*nothing/);
   });
 

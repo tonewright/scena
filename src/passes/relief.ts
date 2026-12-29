@@ -68,7 +68,8 @@ void main() {
   float reach = 2.0 * SPREAD * -z / scena_projection[1].y;
   float sum = 0.0;
   for (int i = 0; i < TAPS; i++) {
-    float turn = float(i) * 2.39996;
+    const float golden_angle = 2.39996; // Radians between successive samples.
+    float turn = float(i) * golden_angle;
     vec2 at = uv + vec2(cos(turn), sin(turn)) * sqrt((float(i) + 0.5) / float(TAPS)) * SPREAD;
     if (facing(at).w < 0.5) continue;
     vec3 d = eye_at(at, far(at)) - p;

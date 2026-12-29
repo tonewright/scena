@@ -4,6 +4,9 @@ What changed for a program that uses Scena, newest first. Nothing is released ye
 
 ## Unreleased
 
+- Handle failures by `ScenaError.code`. JSON diagnostics omit stacks and multiline compiler output.
+- Reject invalid pixel budgets, scale, bloom and floor settings. Clean up partial shader allocations.
+
 - Reduce repeating colour patterns where translucent surfaces overlap at fractional scales with `finish.smoothEdges`.
 
 - Reduce visible dithering on translucent surfaces at fractional pixel scales with `finish.smoothEdges`.

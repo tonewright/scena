@@ -2,8 +2,10 @@
 export const TAGS = `
 const float scena_front = 0.875;
 const float scena_quiet_front = 0.6875;
+// Allow RGBA8 rounding while staying below half the smallest tag gap (1/16).
+const float scena_tag_tolerance = 0.02;
 bool scena_marked(float tag) {
-  return abs(tag - scena_front) < 0.02 || abs(tag - scena_quiet_front) < 0.02;
+  return abs(tag - scena_front) < scena_tag_tolerance || abs(tag - scena_quiet_front) < scena_tag_tolerance;
 }`;
 
 /** Depth of a perspective projection, in signed eye coordinates. */
@@ -79,14 +81,16 @@ float detail_behind(float reach) {
     vec2 d = vec2(cos(turn), sin(turn)) * radius * reach * scena_size.z;
     visible += (scena_quadrants(d) + scena_quadrants(d.yx)) * (1.0 - radius);
   }
-  return smoothstep(0.0, 5.0, visible);
+  // Eight directions per ring give twelve weighted taps. Five suffice for a clear gap.
+  const float clear_gap = 5.0;
+  return smoothstep(0.0, clear_gap, visible);
 }
 
 float scena_foreground(ivec2 at) {
   if (scena_outside(vec2(at))) return 0.0;
   vec4 mask = texelFetch(scena_occlusion, at, 0);
   float tag = scena_occluded ? mask.g : mask.a;
-  if (abs(tag - scena_front) > 0.02) return 0.0;
+  if (abs(tag - scena_front) > scena_tag_tolerance) return 0.0;
   float z = scena_eye_z(texelFetch(scena_shown, at, 0).r);
   return smoothstep(0.5, 2.0, (z - scena_eye.z) / (scena_pixel() * scena_size.z));
 }
@@ -127,10 +131,12 @@ float contact_shadow(vec3 toward, float reach) {
   if (incident <= 0.0) return 0.0;
   float pixel = scena_pixel() * scena_size.z;
   vec3 ray = direction * (reach * pixel);
+  // Estimate blocker thickness in CSS pixels, with a minimum for thin edges.
   float thickness = max(1.5, 0.52 * reach);
   float blocked = 0.0;
-  for (int i = 1; i <= 12; i++) {
-    float t = float(i) / 12.5;
+  const int steps = 12;
+  for (int i = 1; i <= steps; i++) {
+    float t = float(i) / (float(steps) + 0.5);
     vec3 point = scena_eye + ray * t;
     vec4 clip = scena_projection * vec4(point, 1.0);
     if (clip.w <= 0.0 || abs(clip.z) > clip.w) break;

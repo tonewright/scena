@@ -26,7 +26,7 @@ export class Gpu {
   private readonly empty: WebGLVertexArrayObject;
 
   constructor(readonly gl: WebGL2RenderingContext) {
-    if (!gl.getExtension("EXT_color_buffer_float")) throw new ScenaError("This GPU cannot draw into float buffers, which Scena needs.");
+    if (!gl.getExtension("EXT_color_buffer_float")) throw new ScenaError("This GPU cannot draw into float buffers, which Scena needs.", { code: "GPU_LIMIT" });
     // Enabling this extension lets a driver compile on its own threads.
     this.aside = gl.getExtension("KHR_parallel_shader_compile") !== null;
     // By format, because float colour may allow fewer samples than `MAX_SAMPLES`.

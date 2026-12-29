@@ -49,7 +49,7 @@ export function sampled(gpu: Gpu, width: number, height: number): { target: WebG
   if (status !== gl.FRAMEBUFFER_COMPLETE && !gl.isContextLost()) {
     gl.deleteFramebuffer(target);
     for (const buffer of buffers) gl.deleteRenderbuffer(buffer);
-    throw new ScenaError("The GPU has no room for the buffers a picture is drawn in.");
+    throw new ScenaError("The GPU has no room for the buffers a picture is drawn in.", { code: "GPU_LIMIT" });
   }
   return { target, buffers };
 }

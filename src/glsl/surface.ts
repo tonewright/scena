@@ -50,6 +50,7 @@ float reaches(float ndl) {
   vec4 lit = scena_to_shadow * vec4(scena_eye, 1.0);
   vec3 at = lit.xyz * 0.5 + 0.5;
   if (at.z > 1.0 || any(lessThan(at.xy, vec2(0.0))) || any(greaterThan(at.xy, vec2(1.0)))) return 1.0;
+  // Shadow depth units. Increase the offset at grazing angles to suppress self-shadowing.
   float bias = 0.0015 + 0.006 * (1.0 - clamp(ndl, 0.0, 1.0));
   // Pair adjacent taps of a separable 1,2,3,4,3,2,1 filter in the hardware comparison sampler.
   vec2 size = vec2(textureSize(scena_shadow, 0));
@@ -68,7 +69,7 @@ float reaches(float ndl) {
       sum += weight[x].x * weight[y].y * light;
     }
   }
-  return sum / 256.0;
+  return sum / 256.0; // Each axis sums to 16.
 }
 
 float closed() {

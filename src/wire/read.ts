@@ -27,9 +27,9 @@ type View<T> = { new (buffer: ArrayBufferLike, at: number, length: number): T; r
 /** Decode a payload. Throws a `ScenaError` if the bytes are not one, or are of another version. */
 export function read(buffer: ArrayBufferLike): Payload {
   const view = new DataView(buffer);
-  if (buffer.byteLength < HEAD || view.getUint32(0, true) !== MAGIC) throw new ScenaError("These bytes are not a Scena payload.");
+  if (buffer.byteLength < HEAD || view.getUint32(0, true) !== MAGIC) throw new ScenaError("These bytes are not a Scena payload.", { code: "INVALID_PAYLOAD" });
   const version = view.getUint16(4, true);
-  if (version !== VERSION) throw new ScenaError(`This payload has version ${version}, and this Scena reads version ${VERSION}.`);
+  if (version !== VERSION) throw new ScenaError(`This payload has version ${version}, and this Scena reads version ${VERSION}.`, { code: "INVALID_PAYLOAD" });
   const count = view.getUint16(6, true);
   if (HEAD + count * ENTRY > buffer.byteLength) throw cut();
 
@@ -119,7 +119,7 @@ function textureOf(name: string, words: Uint32Array, data: Uint8Array): Texture 
   const [format, width, height, levels, across, down, reading] = words;
   const [from] = new Float32Array(words.buffer, words.byteOffset + 28, 1);
   const known = FORMATS[format];
-  if (!known) throw new ScenaError(`The texture ${name} is in a format this Scena does not know: ${format}.`);
+  if (!known) throw new ScenaError(`The texture ${name} is in a format this Scena does not know: ${format}.`, { code: "INVALID_PAYLOAD" });
   const keep = (reading >> 4) & 7;
   if (keep > 4) throw cut();
   return {
@@ -137,5 +137,5 @@ function record(words: Uint32Array, count: number): Uint32Array {
 }
 
 function cut(): ScenaError {
-  return new ScenaError("This payload is truncated or damaged.");
+  return new ScenaError("This payload is truncated or damaged.", { code: "INVALID_PAYLOAD" });
 }

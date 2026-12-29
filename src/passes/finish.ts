@@ -9,6 +9,8 @@ import type { Pass } from "./pass.ts";
 
 // The bloom is blurred at an eighth of the picture's size.
 const SHRINK = 8;
+const MAX_STOPS = 16;
+const MAX_GAIN = 8;
 const WHITE = [1, 1, 1] as const;
 
 const BRIGHT = `${HEAD}
@@ -118,14 +120,15 @@ vec3 smooth_steps(vec3 centre, vec3 spill) {
   float y = abs(brightness(up) - level) + abs(brightness(down) - level);
   // A continuous stroke has a quiet axis. At a stair step favour the
   // quieter pair, easing toward all four neighbours at an isolated pixel.
-  if (min(x, y) <= 0.035) return centre;
+  const float quiet_contrast = 0.035;
+  if (min(x, y) <= quiet_contrast) return centre;
   // A one-pixel diagonal has no continuation on either axis.
   vec2 other = vec2(step_uv.x, -step_uv.y);
   float a = abs(brightness(neighbour(step_uv, centre, spill)) - level)
           + abs(brightness(neighbour(-step_uv, centre, spill)) - level);
   float b = abs(brightness(neighbour(other, centre, spill)) - level)
           + abs(brightness(neighbour(-other, centre, spill)) - level);
-  float amount = smoothstep(0.035, 0.19, min(min(x, y), min(a, b)));
+  float amount = smoothstep(quiet_contrast, 0.19, min(min(x, y), min(a, b)));
   float along = (y + 0.01) / (x + y + 0.02);
   vec3 mean = mix(up + down, left + right, along) * 0.5;
   return mix(centre, mean, 0.40 * amount);
@@ -151,9 +154,12 @@ vec4 resolve_coverage(vec4 c) {
   vec4 period = (a + b + d + e) * 0.25;
   float span = spread.a;
   float mean = 1.0 - period.a;
-  float weight = 1.0 - smoothstep(0.001, 0.0625, span);
+  // One of four samples in a four-pixel period changes its mean by 1/16.
+  const float phase_step = 1.0 / 16.0;
+  float weight = 1.0 - smoothstep(0.001, phase_step, span);
   // An empty phase has no colour to rescale. Leave sparse periods and
   // isolated silhouette samples alone. A full phase can still contribute.
+  // Fade near a single sample of coverage per pixel (one quarter).
   weight *= smoothstep(0.20, 0.25, mean);
   weight *= 1.0 - smoothstep(0.19, 0.25, abs(c.a - mean));
   vec4 resolved = c * (mix(c.a, mean, weight) / c.a);
@@ -163,14 +169,15 @@ vec4 resolve_coverage(vec4 c) {
   // both axes. A single line or glint lacks that continuation.
   vec3 delta = abs(resolved.rgb - period.rgb);
   float amplitude = max(max(delta.r, delta.g), delta.b);
-  if (weight == 0.0 || amplitude < 0.001 || amplitude > 0.12) return resolved;
+  const float max_residual = 0.12; // Protect high-contrast detail in linear RGB.
+  if (weight == 0.0 || amplitude < 0.001 || amplitude > max_residual) return resolved;
   vec2 step2 = step_uv * 4.0;
   vec3 across = phase_error(c.rgb, vec2(step2.x, 0.0));
   vec3 along = phase_error(c.rgb, vec2(0.0, step2.y));
   vec3 error = max(spread.rgb, max(across, along));
   float variation = max(max(error.r, error.g), error.b);
   float repeat = 1.0 - smoothstep(0.15, 0.90, variation / amplitude);
-  repeat *= 1.0 - smoothstep(0.06, 0.12, amplitude);
+  repeat *= 1.0 - smoothstep(0.5 * max_residual, max_residual, amplitude);
   resolved.rgb = mix(resolved.rgb, period.rgb * (resolved.a / mean), weight * repeat);
   return resolved;
 }
@@ -319,25 +326,33 @@ export class Finisher implements Pass {
 }
 
 /** Reject invalid colour settings before the first draw of a lit frame. */
-export function checkFinish({ exposure = 0, balance = WHITE, tone = true, bloom, smoothEdges = false }: Finish): void {
-  if (typeof smoothEdges !== "boolean") throw new ScenaError("smoothEdges must be a boolean.");
-  if (typeof tone !== "boolean" && tone !== "filmic") throw new ScenaError("Tone must be true, false or filmic.");
-  if (bloom && bloom.knee !== undefined) {
-    const { knee, threshold } = bloom;
-    if (!Number.isFinite(knee) || !Number.isFinite(threshold) || knee < 0 || knee > threshold) {
-      throw new ScenaError("Bloom knee must be between zero and the threshold.");
+export function checkFinish({ floor = 0, exposure = 0, balance = WHITE, tone = true, bloom, smoothEdges = false }: Finish): void {
+  if (typeof smoothEdges !== "boolean") throw new ScenaError("smoothEdges must be a boolean.", { code: "INVALID_FINISH" });
+  if (typeof tone !== "boolean" && tone !== "filmic") throw new ScenaError("Tone must be true, false or filmic.", { code: "INVALID_FINISH" });
+  if (!nonnegative(floor)) throw new ScenaError("Floor strength must be finite and nonnegative.", { code: "INVALID_FINISH" });
+  if (bloom) {
+    const { knee = 0, threshold, strength, halo = 1 } = bloom;
+    if (!nonnegative(threshold) || !nonnegative(strength) || !nonnegative(halo)) {
+      throw new ScenaError("Bloom threshold, strength and halo must be finite and nonnegative.", { code: "INVALID_FINISH" });
+    }
+    if (!nonnegative(knee) || knee > threshold) {
+      throw new ScenaError("Bloom knee must be between zero and the threshold.", { code: "INVALID_FINISH" });
     }
   }
-  if (!Number.isFinite(exposure) || Math.abs(exposure) > 16) {
-    throw new ScenaError("Exposure must be between -16 and 16 stops.");
+  if (!Number.isFinite(exposure) || Math.abs(exposure) > MAX_STOPS) {
+    throw new ScenaError(`Exposure must be between -${MAX_STOPS} and ${MAX_STOPS} stops.`, { code: "INVALID_FINISH" });
   }
   if (!balance || balance.length !== 3 || !validGain(balance[0]) || !validGain(balance[1]) || !validGain(balance[2])) {
-    throw new ScenaError("Colour balance needs three linear multipliers between 0 and 8.");
+    throw new ScenaError(`Colour balance needs three linear multipliers between 0 and ${MAX_GAIN}.`, { code: "INVALID_FINISH" });
   }
 }
 
+function nonnegative(value: number): boolean {
+  return Number.isFinite(value) && value >= 0;
+}
+
 function validGain(value: number): boolean {
-  return Number.isFinite(value) && value >= 0 && value <= 8;
+  return nonnegative(value) && value <= MAX_GAIN;
 }
 
 function shrunk(width: number, height: number): [number, number] {

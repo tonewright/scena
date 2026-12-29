@@ -6,6 +6,7 @@ import { read } from "../gpu/target.ts";
 import { Textures } from "../gpu/textures.ts";
 import { centreOf } from "../math/box.ts";
 import { apply, IDENTITY, multiply } from "../math/matrix.ts";
+import type { Vec3 } from "../math/vector.ts";
 import { Finisher } from "../passes/finish.ts";
 import { Heats } from "../passes/heat.ts";
 import { LineSets } from "../passes/lines.ts";
@@ -39,7 +40,10 @@ export class Renderer {
   /** Every pass, for what applies to all of them. */
   private readonly passes: readonly Pass[];
   private readonly memo = new Memo();
-  private made = { shadow: false, relief: false, closed: false };
+  private shadowKey: Vec3 | null = null;
+  private needsMask = false;
+  private hasDepth = false;
+  private hasOcclusion = false;
   private last: Stage | null = null;
 
   constructor(private readonly gl: WebGL2RenderingContext, shadings: Iterable<Shading>) {
@@ -94,29 +98,41 @@ export class Renderer {
     ])) return false;
     textures.refresh();
     const now = stage(gl, frame, this.meshes, size);
-    if (!this.memo.holds(now, textures)) this.made = { shadow: false, relief: false, closed: false };
+    if (!this.memo.holds(now, textures)) {
+      this.shadowKey = null;
+      this.needsMask = now.items.some(({ draw }) => draw.shadow === false);
+      this.hasDepth = this.hasOcclusion = false;
+    }
 
+    const key = frame.light.key.to;
     const shadowed = wanted.reaches && now.radius > 0;
     const closed = (wanted.closed || inked) && now.items.length > 0;
-    const relieved = closed || (wanted.depth && now.items.length > 0);
-    this.view.send(now, shadowed ? toShadow(now.centre, now.radius, frame.light.key.to) : IDENTITY, shadowed, relieved);
-    if (shadowed && !this.made.shadow) this.shadow.draw(now, textures);
-    if (relieved && !this.made.relief) this.relief.draw(now, textures);
-    if (closed && !this.made.closed) this.relief.close();
-    this.made.shadow ||= shadowed;
-    this.made.relief ||= relieved;
-    this.made.closed ||= closed;
+    const depth = closed || (wanted.depth && now.items.length > 0);
+    const masked = depth && this.needsMask;
+    this.view.send(now, shadowed ? toShadow(now.centre, now.radius, key) : IDENTITY, { shadowed, depth, closed, masked });
+    const previous = this.shadowKey;
+    if (shadowed && (!previous || key.some((v, i) => v !== previous[i]))) {
+      this.shadow.draw(now, textures);
+      this.shadowKey = key;
+    }
+    if (depth && !this.hasDepth) {
+      this.relief.draw(now, textures, masked);
+      this.hasDepth = true;
+    }
+    if (closed && !this.hasOcclusion) {
+      this.relief.close();
+      this.hasOcclusion = true;
+    }
 
     this.finisher.begin(size.width, size.height);
     this.shadow.bind();
-    this.relief.bindClosed();
-    if (wanted.depth && relieved) this.relief.bindDepth();
+    if (depth) this.relief.bindForSurface(wanted.depth, closed);
     this.finisher.covering(() => {
       this.surfaces.draw(now, textures);
       if (outlined) this.outlines.draw(now, textures, this.surfaces);
     });
     this.surfaces.sweep();
-    if (inked && relieved && frame.outline) this.relief.ink(frame.outline);
+    if (inked && closed && frame.outline) this.relief.ink(frame.outline);
     this.heats.draw(now, this.meshes, textures);
     this.finisher.end(lit ? (frame.finish ?? {}) : { tone: false }, groundOf(now));
     this.lines.draw(now, this.meshes);

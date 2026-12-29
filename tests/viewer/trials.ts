@@ -1,5 +1,5 @@
-import { css, layer, layered, orbit, plain, shading, type Frame } from "../../src/index.ts";
-import { placed, sphere, texels } from "../shapes.ts";
+import { css, layer, layered, orbit, plain, shading, STUDIO, type Frame } from "../../src/index.ts";
+import { knot, placed, sphere, texels } from "../shapes.ts";
 import { both, counted, flat, framed, middle, opened, pause, SIZE, tooWide, WHOLE, why } from "./staged.ts";
 
 export async function picks() {
@@ -31,6 +31,40 @@ export async function depthOnly() {
   }
 }
 
+/** Compare depth reads with and without a shadow caster and with both paths to the occlusion unit. */
+export async function screenReads() {
+  const direct = flat("direct", "vec3(silhouette(s.normal, 6.0), contact_shadow(l.key, 28.0), 0.0)");
+  const alias = shading({ name: "alias", shade: `
+#define EDGE silhouette
+#define SHADE contact_shadow
+vec3 shade(Surface s, Light l) {
+  return vec3(EDGE(s.normal, 6.0), SHADE(l.key, 28.0), 0.0);
+}` });
+  const rim = flat("rim", "vec3(silhouette /* span */ (s.normal, 6.0), 0.0, 0.0)");
+  const viewer = opened([direct, alias, rim]);
+  const mesh = knot(2, 3, 0.32);
+  const half = mesh.indices!.length / 2;
+  viewer.mesh("knot", mesh);
+  try {
+    await viewer.ready();
+    const read = async (look: typeof direct, shadow: boolean | "mixed", ink = false) => {
+      const outline = ink ? { colour: [0, 0, 0] as const, width: 1 } : undefined;
+      const draw = { mesh: "knot", material: look.material() };
+      const draws = shadow === "mixed" ? [{ ...draw, count: half }, { ...draw, first: half, shadow: false }] : [{ ...draw, shadow }];
+      viewer.draw(framed(draws, { outline, finish: { tone: false } }));
+      const { data } = (await viewer.capture())!;
+      return [0, 1].map(channel => data.reduce((sum, value, i) => sum + (i % 4 === channel ? value : 0), 0));
+    };
+    return {
+      alias: await read(alias, true), caster: await read(direct, true), ghost: await read(direct, false),
+      rim: await read(rim, false), rimCaster: await read(rim, true), mixed: await read(direct, "mixed"),
+      mixedInk: await read(direct, "mixed", true), ink: await read(direct, false, true), casterAgain: await read(direct, true, true),
+    };
+  } finally {
+    viewer.dispose();
+  }
+}
+
 /** Which work each kind of change causes. */
 export async function work() {
   const bare = flat("bare", "s.colour");
@@ -47,6 +81,7 @@ export async function work() {
   return {
     same: draw(),
     lit: draw({}, both(material).map((one, at) => ({ ...one, tint: at === 0 ? { colour: css("#f00"), share: 0.5 } : undefined }))),
+    relit: draw({ light: { ...STUDIO, key: { to: [0.2, 0.7, 0.3], colour: [1, 1, 1] } } }),
     turned: draw({ camera: turned }),
     reshaped: draw({ camera: turned, morphs: { left: new Map([["up", 1]]) } }),
     bare: draw({ camera: turned, outline: undefined }, both(bare.material())),

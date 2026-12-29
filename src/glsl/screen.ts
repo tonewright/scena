@@ -23,11 +23,11 @@ float scena_drop(ivec2 at, float span) {
   float depth = texelFetch(scena_shown, at, 0).r;
   if (depth == 1.0) return 1.0;
   float drop = (scena_eye.z - scena_eye_z(depth)) / scena_pixel();
-  return smoothstep(2.0 * span + 1.0, 5.0 * span + 2.0, drop);
+  return smoothstep(2.0 * span + 0.5 * scena_size.z, 5.0 * span + scena_size.z, drop);
 }
 
 float silhouette(vec3 normal, float width) {
-  if (!scena_occluded || width <= 0.0) return 0.0;
+  if (!scena_has_depth || width <= 0.0) return 0.0;
   vec2 outward = normal.xy - scena_eye.xy * normal.z / scena_eye.z;
   if (dot(outward, outward) < 1e-8) return 0.0;
   vec2 way = normalize(outward);
@@ -46,12 +46,14 @@ float silhouette(vec3 normal, float width) {
 }
 
 float contact_shadow(vec3 toward, float reach) {
-  if (!scena_occluded || reach <= 0.0 || dot(toward, toward) < 1e-8) return 0.0;
+  if (!scena_has_depth || reach <= 0.0 || dot(toward, toward) < 1e-8) return 0.0;
   vec3 n = scena_normal();
-  float incident = dot(n, normalize(toward));
+  vec3 direction = normalize(toward);
+  float incident = dot(n, direction);
   if (incident <= 0.0) return 0.0;
-  float pixel = scena_pixel();
-  vec3 ray = normalize(toward) * (reach * scena_size.z * pixel);
+  float pixel = scena_pixel() * scena_size.z;
+  vec3 ray = direction * (reach * pixel);
+  float thickness = max(1.5, 0.52 * reach);
   float blocked = 0.0;
   for (int i = 1; i <= 12; i++) {
     float t = float(i) / 12.5;
@@ -64,12 +66,16 @@ float contact_shadow(vec3 toward, float reach) {
     if (depth == 1.0) continue;
     float z = scena_eye_z(depth);
     float gap = (z - point.z) / pixel;
+    if (gap <= 0.35 || gap >= 2.0 * thickness) continue;
+    if (scena_masked) {
+      vec4 mask = texelFetch(scena_occlusion, ivec2(at), 0);
+      if ((scena_occluded ? mask.g : mask.a) < 0.75) continue;
+    }
     vec2 ndc = (floor(at) + 0.5) * 2.0 / scena_size.xy - 1.0;
     vec3 other = scena_eye_at(ndc, z);
     float above = dot(n, other - scena_eye) / pixel;
-    float thickness = max(3.0, 0.52 * reach * scena_size.z);
-    float hit = smoothstep(0.7, 1.8, gap) * (1.0 - smoothstep(thickness, 2.0 * thickness, gap));
-    blocked += hit * smoothstep(0.35, 1.25, above) * (1.0 - smoothstep(0.0, 1.0, t));
+    float hit = smoothstep(0.35, 0.9, gap) * (1.0 - smoothstep(thickness, 2.0 * thickness, gap));
+    blocked += hit * smoothstep(0.175, 0.625, above) * (1.0 - smoothstep(0.0, 1.0, t));
   }
   return (1.0 - exp2(-blocked)) * smoothstep(0.0, 0.25, incident);
 }`;

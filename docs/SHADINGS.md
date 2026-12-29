@@ -67,7 +67,9 @@ Vectors are in camera space (right, up, toward the camera) unless stated otherwi
 
 The shadow map is drawn only if a shading in the frame calls `reaches`, and relief only for inner lines or calls to
 `closed`, `silhouette` or `contact_shadow`. The latter two read the nearest covered depth at the screen resolution.
-They need a perspective camera. They return zero for a nonpositive range and ignore samples outside the view.
+A draw with `shadow: false` stays visible to `silhouette` and cannot cast a contact shadow. A caster hidden behind
+it is absent from visible depth. When a non-caster is visible, each contact step can also read a caster mask.
+Both queries need a perspective camera. They return zero for a nonpositive range and ignore samples outside the view.
 A contact ray can miss thin objects and cannot see hidden geometry. Use it with the shadow map for nearby details.
 
 Use `outline.inside: "soft"` for lighter inner strokes sampled across four axes. The default keeps the sharp crease

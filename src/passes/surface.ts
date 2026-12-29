@@ -9,6 +9,7 @@ import { vertexOf, WORN } from "../glsl/chunks.ts";
 import { layoutOf, wordsOf, write, type Layout, type Words } from "../glsl/layout.ts";
 import { colours, fragmentOf, kindsOf, MATERIAL_HEAD, sourcesOf } from "../glsl/surface.ts";
 import { BLOCKS, UNITS } from "../glsl/units.ts";
+import { withoutComments } from "../glsl/within.ts";
 import { SHELL, SHELL_NEEDS } from "../glsl/shell.ts";
 import { drawEach, type Item, type Stage } from "./stage.ts";
 
@@ -34,10 +35,10 @@ class Look {
     const layout = layoutOf(kindsOf(shading, "values"), MATERIAL_HEAD);
     const wide = layoutOf(kindsOf(shading, "scene"), 0);
     for (const { words } of [layout, wide]) if (words * 4 > gpu.block) throw new ScenaError(`The shading ${name} takes ${words * 4} bytes of values, and ${gpu.block} is the most this GPU reads at once.`);
-    const text = [shading, ...layers].flatMap(({ surface, shade }) => [surface, shade]).concat(shading.outline).join("\n");
-    this.reaches = /\breaches\s*\(/.test(text);
-    this.closed = /\bclosed\s*\(/.test(text);
-    this.depth = /\b(?:silhouette|contact_shadow)\s*\(/.test(text);
+    const text = withoutComments([shading, ...layers].flatMap(({ surface, shade }) => [surface, shade]).concat(shading.outline).join("\n"));
+    this.reaches = /\breaches\b/.test(text);
+    this.closed = /\bclosed\b/.test(text);
+    this.depth = /\b(?:silhouette|contact_shadow)\b/.test(text);
     const samplers = Object.fromEntries(textures.map((one, at) => [one, UNITS.own + at]));
     this.program = gpu.compile({ name: `The shading ${name}`, vertex: vertexOf(), fragment: fragmentOf(shading), samplers, parts: sourcesOf(shading) });
     this.line = !colours(shading) ? null : gpu.compile({ name: `The outline of the shading ${name}`, vertex: LINE, fragment: fragmentOf(shading, "outline"), samplers, parts: sourcesOf(shading) });

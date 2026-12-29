@@ -3,7 +3,7 @@ import { covering, type Gpu } from "../gpu/gpu.ts";
 import type { Program } from "../gpu/program.ts";
 import { picture, targetOf } from "../gpu/target.ts";
 import type { Textures } from "../gpu/textures.ts";
-import { COVERAGE, HEAD, NORMAL, VIEW, vertexOf } from "../glsl/chunks.ts";
+import { COVERAGE, HEAD, NORMAL, VIEW, WORN, vertexOf } from "../glsl/chunks.ts";
 import { EYE_Z } from "../glsl/screen.ts";
 import { UNITS } from "../glsl/units.ts";
 import type { Pass } from "./pass.ts";
@@ -20,7 +20,8 @@ out vec4 faced;
 void main() {
   vec3 normal = scena_normal();
   if (scena_covered(scena_uv) < 0.5) discard;
-  faced = vec4(normal * 0.5 + 0.5, 1.0);
+  // Keep the non-caster marker clear of the coverage and caster cutoffs after RGBA8 quantisation.
+  faced = vec4(normal * 0.5 + 0.5, (scena_worn & ${WORN.nonCaster}) != 0 ? 0.625 : 1.0);
 }`;
 
 const READ = `${HEAD}${VIEW}${EYE_Z}
@@ -67,7 +68,7 @@ void main() {
     float away = length(d);
     if (away > 1e-6) sum += max(dot(n, d / away) - LEAST, 0.0) * (1.0 - smoothstep(reach, reach * 2.0, away));
   }
-  closed = vec4(sum / float(TAPS));
+  closed = vec4(sum / float(TAPS), here.w, 0.0, 1.0);
 }`;
 
 const INK = `${READ}
@@ -115,7 +116,7 @@ void main() {
 
 const READS = { normals: UNITS.own, depths: UNITS.own + 1, closed: UNITS.occlusion };
 
-type Buffers = { width: number; height: number; textures: WebGLTexture[]; faced: WebGLFramebuffer; shut: WebGLFramebuffer };
+type Buffers = { masked: boolean; width: number; height: number; textures: WebGLTexture[]; faced: WebGLFramebuffer; shut: WebGLFramebuffer };
 
 /** Draws normals and depth, and from them the ambient occlusion and the inner lines. */
 export class Relief implements Pass {
@@ -133,15 +134,15 @@ export class Relief implements Pass {
   }
 
   /** Draw normals and depth for screen queries and occlusion. */
-  draw(stage: Stage, textures: Textures): void {
+  draw(stage: Stage, textures: Textures, masked: boolean): void {
     const { gpu } = this;
     const { gl } = gpu;
     const { width, height } = stage;
-    const { faced } = this.sized(width, height);
+    const { faced } = this.sized(width, height, masked);
     gpu.onto(faced, width, height);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    drawEach(gpu, textures, this.faces, stage.items);
+    drawEach(gpu, textures, this.faces, stage.items, ({ draw }) => draw.shadow === false ? WORN.nonCaster : 0);
   }
 
   /** Compute occlusion once the normals and depth are ready. */
@@ -166,14 +167,12 @@ export class Relief implements Pass {
     gl.disable(gl.BLEND);
   }
 
-  /** Bind the depth for lit shadings. Inspection uses this unit for a texture instead. */
-  bindDepth(): void {
-    if (this.buffers) this.gpu.bind(UNITS.shown, this.buffers.textures[1]);
-  }
-
-  /** Bind the occlusion to the unit shadings read it from. */
-  bindClosed(): void {
-    if (this.buffers) this.gpu.bind(UNITS.occlusion, this.buffers.textures[2]);
+  /** The caster mask travels with occlusion when present, otherwise with normals. */
+  bindForSurface(depth: boolean, closed: boolean): void {
+    if (!this.buffers) return;
+    const [normals, depths, occlusion] = this.buffers.textures;
+    if (depth) this.gpu.bind(UNITS.shown, depths);
+    this.gpu.bind(UNITS.occlusion, closed ? occlusion : normals);
   }
 
   /** Free the buffers. They must be drawn again before the next picture. */
@@ -194,15 +193,15 @@ export class Relief implements Pass {
     if (!this.buffers) return;
     this.gpu.bind(READS.normals, this.buffers.textures[0]);
     this.gpu.bind(READS.depths, this.buffers.textures[1]);
-    this.bindClosed();
+    this.gpu.bind(READS.closed, this.buffers.textures[2]);
   }
 
-  private sized(width: number, height: number): Buffers {
-    if (this.buffers?.width === width && this.buffers.height === height) return this.buffers;
+  private sized(width: number, height: number, masked: boolean): Buffers {
+    if (this.buffers?.width === width && this.buffers.height === height && (!masked || this.buffers.masked)) return this.buffers;
     this.release();
     const { gpu } = this;
     const { gl } = gpu;
-    const [normals, depths, closed] = [gl.RGBA8, gl.DEPTH_COMPONENT24, gl.R8].map((format) => picture(gpu, format, width, height, gl.NEAREST));
-    return (this.buffers = { width, height, textures: [normals, depths, closed], faced: targetOf(gpu, normals, depths), shut: targetOf(gpu, closed) });
+    const [normals, depths, closed] = [gl.RGBA8, gl.DEPTH_COMPONENT24, masked ? gl.RG8 : gl.R8].map((format) => picture(gpu, format, width, height, gl.NEAREST));
+    return (this.buffers = { masked, width, height, textures: [normals, depths, closed], faced: targetOf(gpu, normals, depths), shut: targetOf(gpu, closed) });
   }
 }

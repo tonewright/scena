@@ -38,13 +38,33 @@ describe("a viewer", { timeout: 60_000 }, () => {
     expect(cached.drawArrays).toBe(again.drawArrays);
   });
 
+  it("keeps non-casters visible to silhouettes and out of contact shadows", async () => {
+    const { caster, alias, ghost, rim, rimCaster, mixed, mixedInk, ink, casterAgain } = await tried("screenReads");
+    expect(caster[0]).toBeGreaterThan(0);
+    expect(caster[1]).toBeGreaterThan(0);
+    expect(alias).toEqual(caster);
+    expect(ghost[1]).toBe(0);
+    expect(rim[0]).toBeGreaterThan(0);
+    expect(rimCaster).toEqual(rim);
+    expect(mixed[1]).toBeGreaterThan(0);
+    expect(mixed[1]).toBeLessThan(caster[1]);
+    expect(mixedInk[1]).toBeGreaterThan(0);
+    expect(mixedInk[1]).toBeLessThan(casterAgain[1]);
+    expect(rim).toEqual(ghost);
+    expect(ink[1]).toBe(0);
+    expect(casterAgain[1]).toBeGreaterThan(0);
+    expect(opened.said).toEqual([]);
+  });
+
   it("redraws only what changed", async () => {
-    const { same, lit, turned, reshaped, bare } = await tried("work");
+    const { same, lit, relit, turned, reshaped, bare } = await tried("work");
     // Only the two draws and their two outlines: the shadow, occlusion and the rest are not redrawn.
     expect(same.drawElements).toBe(4);
     expect(same.bufferData + same.texSubImage2D).toBe(0);
     expect(same.bufferSubData).toBe(1);
     expect(lit.drawElements).toBe(4);
+    expect(relit.drawElements).toBe(6);
+    expect(relit.drawArrays).toBe(same.drawArrays);
     expect(turned.drawElements).toBe(8);
     expect(turned.bufferSubData).toBe(1);
     expect(reshaped).toMatchObject({ drawElements: 8, bufferSubData: 2 });

@@ -1,3 +1,4 @@
+import { covered } from "../glsl/coverage.ts";
 import type { Gpu } from "../gpu/gpu.ts";
 import type { Program } from "../gpu/program.ts";
 import type { Textures } from "../gpu/textures.ts";
@@ -10,14 +11,14 @@ import type { Surfaces } from "./surface.ts";
 // The thinnest a line may be, in the drawing buffer's pixels. A thinner one looks dashed.
 const HAIRLINE = 1;
 
-const FRAGMENT = `${HEAD}
+const fragment = (samples: number) => `${HEAD}
 in vec2 scena_uv;
 uniform vec4 scena_line;
 ${COVERAGE}
-out vec4 drawn;
+${covered(samples)}
 
 void main() {
-  drawn = vec4(scena_line.rgb, scena_share(scena_covered(scena_uv) * scena_line.a));
+  scena_write(scena_line.rgb, scena_covered(scena_uv) * scena_line.a);
 }`;
 
 /**
@@ -29,7 +30,7 @@ export class Outlines implements Pass {
   private readonly program: Program;
 
   constructor(private readonly gpu: Gpu) {
-    this.program = gpu.compile({ name: "The outline", vertex: vertexOf(SHELL, SHELL_NEEDS), fragment: FRAGMENT });
+    this.program = gpu.compile({ name: "The outline", vertex: vertexOf(SHELL, SHELL_NEEDS), fragment: fragment(gpu.samples) });
     this.programs = [this.program];
   }
 

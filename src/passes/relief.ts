@@ -34,8 +34,9 @@ in vec2 uv;
 uniform sampler2D normals;
 uniform sampler2D depths;
 
+// Reads inside the occlusion loop can diverge across neighbouring pixels. Both textures have one level.
 float far(vec2 at) {
-  return scena_eye_z(texture(depths, at).r);
+  return scena_eye_z(textureLod(depths, at, 0.0).r);
 }
 
 vec3 eye_at(vec2 at, float z) {
@@ -43,7 +44,7 @@ vec3 eye_at(vec2 at, float z) {
 }
 
 vec4 facing(vec2 at) {
-  vec4 n = texture(normals, at);
+  vec4 n = textureLod(normals, at, 0.0);
   return vec4(n.xyz * 2.0 - 1.0, n.w);
 }`;
 
@@ -59,22 +60,29 @@ const float SPREAD = 0.07;
 const float LEAST = 0.05;
 
 void main() {
-  vec4 here = facing(uv);
+  // Reconstruct from the pixel centre, independent of the full-screen triangle's interpolation.
+  vec2 pixel = gl_FragCoord.xy / scena_size.xy;
+  vec4 here = facing(pixel);
   closed = vec4(0.0);
   if (here.w < 0.5) return;
   vec3 n = normalize(here.xyz);
-  float z = far(uv);
-  vec3 p = eye_at(uv, z);
+  float z = far(pixel);
+  vec3 p = eye_at(pixel, z);
   float reach = 2.0 * SPREAD * -z / scena_projection[1].y;
+  // Keep eight guard bits beyond the eight-bit result. The sum of twelve fixed-point taps
+  // is exact in a highp float even if the driver reassociates the additions.
+  const float grid = 65536.0;
   float sum = 0.0;
   for (int i = 0; i < TAPS; i++) {
     const float golden_angle = 2.39996; // Radians between successive samples.
     float turn = float(i) * golden_angle;
-    vec2 at = uv + vec2(cos(turn), sin(turn)) * sqrt((float(i) + 0.5) / float(TAPS)) * SPREAD;
+    vec2 at = pixel + vec2(cos(turn), sin(turn)) * sqrt((float(i) + 0.5) / float(TAPS)) * SPREAD;
     if (facing(at).w < 0.5) continue;
     vec3 d = eye_at(at, far(at)) - p;
     float away = length(d);
-    if (away > 1e-6) sum += max(dot(n, d / away) - LEAST, 0.0) * (1.0 - smoothstep(reach, reach * 2.0, away));
+    if (away <= 1e-6) continue;
+    float tap = max(dot(n, d / away) - LEAST, 0.0) * (1.0 - smoothstep(reach, reach * 2.0, away));
+    sum += round(grid * tap) / grid;
   }
   float detail = layered != 0 ? texelFetch(details, ivec2(gl_FragCoord.xy), 0).r : 0.0;
   // Filtering a shared tag would confuse a partially covered detail with a visible one.
@@ -85,7 +93,7 @@ void main() {
 const INK = `${READ}
 uniform sampler2D closed;
 uniform vec4 line;
-out vec4 ink;
+layout(location = 1) out vec4 ink;
 
 const float BREAK = 0.012;
 const float FOLD = 0.35;

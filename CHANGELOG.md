@@ -4,6 +4,9 @@ What changed for a program that uses Scena, newest first. Nothing is released ye
 
 ## Unreleased
 
+- Accumulate ambient occlusion on a fixed grid for stable shadow transitions.
+- Separate multisample coverage from colour writes to reduce variation on repeated hardware draws.
+
 - Handle failures by `ScenaError.code`. JSON diagnostics omit stacks and multiline compiler output.
 - Reject invalid pixel budgets, scale, bloom and floor settings. Clean up partial shader allocations.
 

@@ -59,13 +59,6 @@ float scena_kept(vec2 uv) {
 float scena_covered(vec2 uv) {
   bool holed = (scena_worn & ${WORN.base}) != 0 && (scena_worn & ${WORN.cutout | WORN.blend}) != 0;
   return (holed ? scena_sharp(texture(scena_base, uv).a, scena_cutoff) : 1.0) * scena_kept(uv);
-}
-
-// Four samples give five coverage steps. Offsetting each of 2 by 2 pixels by a quarter of a step gives seventeen. The
-// outline uses the same offsets as its surface, or it would show through it.
-float scena_share(float covered) {
-  ivec2 at = ivec2(gl_FragCoord.xy) & 1;
-  return covered > 0.0 && covered < 1.0 ? covered + (float((at.x ^ at.y) * 2 + at.y) - 1.5) / 16.0 : covered;
 }`;
 
 /**

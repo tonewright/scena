@@ -43,9 +43,9 @@ class Look {
     this.detail = /\bdetail_behind\b/.test(text);
     this.depth = /\b(?:silhouette|contact_shadow|foreground_at)\b/.test(text);
     const samplers = Object.fromEntries(textures.map((one, at) => [one, UNITS.own + at]));
-    this.program = gpu.compile({ name: `The shading ${name}`, vertex: vertexOf(), fragment: fragmentOf(shading), samplers, parts: sourcesOf(shading) });
+    this.program = gpu.compile({ name: `The shading ${name}`, vertex: vertexOf(), fragment: fragmentOf(shading, gpu.samples), samplers, parts: sourcesOf(shading) });
     try {
-      this.line = !colours(shading) ? null : gpu.compile({ name: `The outline of the shading ${name}`, vertex: LINE, fragment: fragmentOf(shading, "outline"), samplers, parts: sourcesOf(shading) });
+      this.line = !colours(shading) ? null : gpu.compile({ name: `The outline of the shading ${name}`, vertex: LINE, fragment: fragmentOf(shading, gpu.samples, "outline"), samplers, parts: sourcesOf(shading) });
     } catch (error) {
       gpu.drop(this.program);
       throw error;

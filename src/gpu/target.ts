@@ -31,27 +31,41 @@ export function targetOf(gpu: Gpu, colour: WebGLTexture | null, depth: WebGLText
   return target;
 }
 
-/** A multisampled framebuffer with half-float colour, and depth. */
+/** Output zero supplies alpha to coverage. Only the half-float colour at output one is read back. */
 export function sampled(gpu: Gpu, width: number, height: number): { target: WebGLFramebuffer; buffers: WebGLRenderbuffer[] } {
   const { gl } = gpu;
   const target = gl.createFramebuffer();
+  const buffers: WebGLRenderbuffer[] = [];
+  if (!target) throw new ScenaError("Cannot allocate the picture framebuffer.", { code: "GPU_LIMIT" });
   gl.bindFramebuffer(gl.FRAMEBUFFER, target);
-  const buffers = ([[gl.RGBA16F, gl.COLOR_ATTACHMENT0], [gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT]] as const).map(([format, at]) => {
-    const buffer = gl.createRenderbuffer();
-    gl.bindRenderbuffer(gl.RENDERBUFFER, buffer);
-    gl.renderbufferStorageMultisample(gl.RENDERBUFFER, gpu.samples, format, width, height);
-    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, at, gl.RENDERBUFFER, buffer);
-    return buffer;
-  });
-  // Only this framebuffer is checked, because it is the largest and each check waits for the GPU.
-  const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  if (status !== gl.FRAMEBUFFER_COMPLETE && !gl.isContextLost()) {
+  try {
+    const attachments = [
+      [gl.R8, gl.COLOR_ATTACHMENT0],
+      [gl.RGBA16F, gl.COLOR_ATTACHMENT1],
+      [gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT],
+    ] as const;
+    for (const [format, at] of attachments) {
+      const buffer = gl.createRenderbuffer();
+      if (!buffer) throw new ScenaError("Cannot allocate a picture buffer.", { code: "GPU_LIMIT" });
+      buffers.push(buffer);
+      gl.bindRenderbuffer(gl.RENDERBUFFER, buffer);
+      gl.renderbufferStorageMultisample(gl.RENDERBUFFER, gpu.samples, format, width, height);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, at, gl.RENDERBUFFER, buffer);
+    }
+    gl.readBuffer(gl.COLOR_ATTACHMENT1);
+    // Only check the largest framebuffer. Each check waits for the GPU.
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+      if (gl.isContextLost()) throw new ScenaError("Context lost allocating the picture.", { code: "CONTEXT_LOST" });
+      throw new ScenaError("Cannot create the picture buffers. Try a smaller pixel budget.", { code: "GPU_LIMIT" });
+    }
+    return { target, buffers };
+  } catch (error) {
     gl.deleteFramebuffer(target);
     for (const buffer of buffers) gl.deleteRenderbuffer(buffer);
-    throw new ScenaError("The GPU has no room for the buffers a picture is drawn in.", { code: "GPU_LIMIT" });
+    throw error;
+  } finally {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
-  return { target, buffers };
 }
 
 /** `read`'s rows from the top down, as `ImageData` stores them. */

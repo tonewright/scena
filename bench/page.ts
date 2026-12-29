@@ -1,9 +1,7 @@
+import { median, timings, type Timed } from "./timing.ts";
 import { css, orbit, plain, STUDIO, Viewer, type Frame } from "../src/index.ts";
 import { contextOf } from "../src/gpu/context.ts";
 import { character, draws, keys, LAYERS, PARTS, pose, sheet } from "./model.ts";
-
-/** The median of a frame's page time and GPU time, in milliseconds. */
-export type Timed = { page: number; gpu: number };
 
 export type Measured = {
   gpu: string;
@@ -21,11 +19,6 @@ export type Measured = {
   /** A pick's page time, and the time until its result arrives. */
   pick: { page: number; told: number };
 };
-
-type Timer = { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number };
-
-const median = (of: number[]) => [...of].sort((a, b) => a - b)[Math.floor(of.length / 2)] ?? NaN;
-const pause = (ms: number) => new Promise((then) => setTimeout(then, ms));
 
 /** Start timing the page's turns. The function it returns stops, and gives the longest in milliseconds. */
 function watched(): () => number {
@@ -74,7 +67,7 @@ async function measure(frames: number): Promise<Measured> {
   const still = orbit.camera(start, size.width / size.height, whole);
   const frame = (lit: number, more: Partial<Frame> = {}): Frame => ({ draws: draws(mesh.indices.length, materials, lit), camera: still, light: STUDIO, outline: { colour: css("#0e1013"), width: 1.4 }, finish: { bloom: { threshold: 1.1, strength: 0.6 } }, ...more });
   await viewer.ready();
-  viewer.draw(frame(-1));
+  if (!viewer.draw(frame(-1))) throw Error("Incomplete benchmark frame.");
   drained();
   const open = performance.now() - begun;
 
@@ -84,29 +77,11 @@ async function measure(frames: number): Promise<Measured> {
   fill(viewer);
   await viewer.ready();
   const held = longest();
-  viewer.draw(frame(-1));
+  if (!viewer.draw(frame(-1))) throw Error("Incomplete benchmark frame.");
   drained();
   const reopen = performance.now() - again;
 
-  const timer = gl.getExtension("EXT_disjoint_timer_query_webgl2") as Timer | null;
-  const timed = async (step: (n: number) => Frame): Promise<Timed> => {
-    const page: number[] = [];
-    const queries: WebGLQuery[] = [];
-    for (let n = 0; n < frames; n++) {
-      const query = gl.createQuery();
-      if (timer) gl.beginQuery(timer.TIME_ELAPSED_EXT, query);
-      const at = performance.now();
-      viewer.draw(step(n));
-      page.push(performance.now() - at);
-      if (timer) gl.endQuery(timer.TIME_ELAPSED_EXT);
-      queries.push(query);
-      if (n % 4 === 3) await pause(4);
-    }
-    if (!timer) return { page: median(page), gpu: NaN };
-    while (!queries.every((query) => gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE))) await pause(4);
-    const gpu = queries.map((query) => (gl.getQueryParameter(query, gl.QUERY_RESULT) as number) / 1e6);
-    return { page: median(page), gpu: gl.getParameter(timer.GPU_DISJOINT_EXT) ? NaN : median(gpu) };
-  };
+  const timed = timings(gl, viewer, frames);
   const highlight = await timed((n) => frame(n % PARTS));
   const turned = await timed((n) => frame(-1, { camera: orbit.camera(orbit.turn(start, n * 0.01, 0), size.width / size.height, whole) }));
   const poses = Array.from({ length: frames }, (_, n) => pose(n));

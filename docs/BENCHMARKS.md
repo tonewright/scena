@@ -64,6 +64,16 @@ before. The first frame after a pause takes about 30 ms instead of 10, and holds
 
 Deleted textures are given back only when something on the page is next drawn.
 
+## Coverage and timing
+
+The coverage attachment adds one byte per sample while drawing. At 2568 by 1636 with four
+samples that is about 16 MiB before driver overhead. Only the half-float colour buffer
+is resolved. The coverage attachment is discarded with depth and released on idle.
+
+Timer queries are deleted even after an interrupted run. The benchmark stops on an
+incomplete frame, a context loss while waiting or a query that takes longer than 15 seconds.
+A missing timer or a disjoint clock still produces a null GPU time.
+
 ## Comparing
 
 GPU clock speed varies with load: one row differed by two thirds between days. To compare two versions, alternate their runs.

@@ -247,6 +247,10 @@ describe("a viewer", { timeout: 60_000 }, () => {
     expect(await tried("sheets")).toEqual({ kept: ["b", "c", "d", "e"], large: false, still: true, small: false, lost: true });
   });
 
+  it("preserves partial coverage without multisampling", async () => {
+    expect(await tried("singleSample")).toEqual([0, 2, 4]);
+  });
+
   it("gives a half-transparent white part half its light on the page", async () => {
     const [red, , , alpha] = await tried("veiled");
     expect(Math.abs((red * alpha) / 255 - 188)).toBeLessThanOrEqual(1);

@@ -1,6 +1,7 @@
 import { ScenaError } from "../contract/error.ts";
 import { ATTRIBUTES, TRIANGLE } from "../glsl/chunks.ts";
 import { UNITS } from "../glsl/units.ts";
+import { sampleCount } from "./samples.ts";
 import { Program, type Source } from "./program.ts";
 
 /**
@@ -29,9 +30,8 @@ export class Gpu {
     if (!gl.getExtension("EXT_color_buffer_float")) throw new ScenaError("This GPU cannot draw into float buffers, which Scena needs.", { code: "GPU_LIMIT" });
     // Enabling this extension lets a driver compile on its own threads.
     this.aside = gl.getExtension("KHR_parallel_shader_compile") !== null;
-    // By format, because float colour may allow fewer samples than `MAX_SAMPLES`.
-    const most = [gl.RGBA16F, gl.DEPTH_COMPONENT24].map((format) => Math.max(0, ...(gl.getInternalformatParameter(gl.RENDERBUFFER, format, gl.SAMPLES) as Int32Array | null ?? [])));
-    this.samples = Math.min(...most, 4);
+    const supported = (format: number) => gl.getInternalformatParameter(gl.RENDERBUFFER, format, gl.SAMPLES) as Int32Array | null;
+    this.samples = sampleCount(supported(gl.R8), supported(gl.RGBA16F), supported(gl.DEPTH_COMPONENT24));
     const slanted = gl.getExtension("EXT_texture_filter_anisotropic");
     this.anisotropy = slanted ? Math.min(16, gl.getParameter(slanted.MAX_TEXTURE_MAX_ANISOTROPY_EXT) as number) : 1;
     this.side = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;

@@ -228,23 +228,20 @@ export class Finisher implements Pass {
   begin(width: number, height: number): void {
     const { gl } = this.gpu;
     this.gpu.onto(this.sized(width, height).drawn.target, width, height);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
     gl.clearColor(0, 0, 0, 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   }
 
-  /**
-   * Run `then` with alpha as coverage: it sets how many of a pixel's samples are drawn. Blending keeps the colour and
-   * writes zero alpha. Otherwise the alpha would be counted a second time.
-   */
+  // Blending to zero alpha on a multisampled float target can vary by one code between identical draws.
+  // Route coverage to a separate output so each surviving sample writes its colour and zero alpha directly.
   covering(then: () => void): void {
     const { gl } = this.gpu;
     gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
-    gl.enable(gl.BLEND);
-    gl.blendFuncSeparate(gl.ONE, gl.ZERO, gl.ZERO, gl.ZERO);
     try {
       then();
     } finally {
-      gl.disable(gl.BLEND);
+      gl.drawBuffers([gl.NONE, gl.COLOR_ATTACHMENT1]);
       gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
     }
   }
@@ -261,7 +258,7 @@ export class Finisher implements Pass {
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, whole);
     gl.blitFramebuffer(0, 0, width, height, 0, 0, width, height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, drawn.target);
-    gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]);
+    gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1, gl.DEPTH_ATTACHMENT]);
 
     if (bloom && bloom.strength > 0) {
       const [across, down] = shrunk(width, height);

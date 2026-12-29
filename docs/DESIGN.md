@@ -54,8 +54,12 @@ separate entry points, loaded only when imported.
 5. **A mesh keeps its own axes.** The vertex shader applies the mesh's space as a matrix. If that matrix mirrors, the winding
    and the tangents' handedness are flipped too.
 6. **Transparency uses multisample coverage.** Alpha sets how many of a pixel's four samples are drawn. Dithering over 2 by 2
-   pixels gives 17 steps, and no draw needs sorting. *Rejected: sorting parts, which fails for hair and for a skirt around
-   legs.*
+   pixels gives 17 steps, and no draw needs sorting. Output zero supplies alpha to coverage. Output one writes
+   linear colour and zero alpha to every covered sample. Its clear alpha is one, so resolved alpha counts empty
+   samples. The R8 attachment at zero is discarded. Choose a sample count supported by all attachments.
+   With single-sample storage the shader compares coverage to a spatial threshold instead.
+   *Rejected: sorting parts, which fails for overlapping surfaces, and blending away alpha in the colour buffer,
+   which produced different RGB values on repeated multisampled draws.*
 7. **A frame waits for its shaders and textures without blocking the page.** Until they are ready, the previous picture
    stays, or the shading named by `until` is used. The frame is drawn again when they are. Two things still block: compiling
    in a browser without `KHR_parallel_shader_compile`, and uploading meshes.

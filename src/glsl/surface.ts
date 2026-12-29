@@ -1,3 +1,4 @@
+import { covered } from "./coverage.ts";
 import { SCREEN } from "./screen.ts";
 import { TRANSFER } from "../colour/transfer.ts";
 import { within, type Kinds, type Shading } from "../contract/shading.ts";
@@ -118,11 +119,10 @@ ${Object.entries(facts).map(([name, kind]) => `  facts.${name} = ${kind}(0);`).j
   ${surface ? "surface(s, l);" : ""}
   vec3 alone = s.colour;
   ${layers.filter((one) => one.surface).map((one) => `${within(one, "surface")}(s, l);`).join("\n  ")}
-  covered = scena_share(covered * clamp(s.opacity, 0.0, 1.0));`;
+  covered *= clamp(s.opacity, 0.0, 1.0);`;
 
 const SURFACE = (shading: Shading) => `
 uniform vec4 scena_tint;
-out vec4 scena_out;
 
 vec3 scena_as_stored() {
   if ((scena_worn & ${WORN.shown}) == 0) return vec3(0.05);
@@ -133,21 +133,20 @@ vec3 scena_as_stored() {
 
 void main() {${BEGIN(shading)}
   if (scena_show > 0) {
-    scena_out = vec4(scena_show == 1 ? mix(alone, scena_tint.rgb, scena_tint.a) : scena_as_stored(), covered);
+    scena_write(scena_show == 1 ? mix(alone, scena_tint.rgb, scena_tint.a) : scena_as_stored(), covered);
     return;
   }
   s.colour = mix(s.colour, scena_tint.rgb, scena_tint.a);
   vec3 lit = shade(s, l);
   ${shading.layers.filter((one) => one.shade).map((one) => `lit = ${within(one, "shade")}(s, l, lit);`).join("\n  ")}
-  scena_out = vec4(lit, covered);
+  scena_write(lit, covered);
 }`;
 
 const OUTLINE = (shading: Shading) => `
 uniform vec4 scena_line;
-out vec4 scena_out;
 
 void main() {${BEGIN(shading)}
-  scena_out = vec4(${shading.outline ? "outline(s, scena_line.rgb)" : "scena_line.rgb"}, covered);
+  scena_write(${shading.outline ? "outline(s, scena_line.rgb)" : "scena_line.rgb"}, covered);
 }`;
 
 function fields(kinds: Kinds): string {
@@ -191,7 +190,7 @@ export function kindsOf(shading: Shading, which: "values" | "scene"): Kinds {
  * The fragment shader of the surface pass, or of the outline, for `shading`: declarations, its functions and its
  * layers', then `main`.
  */
-export function fragmentOf(shading: Shading, pass: "surface" | "outline" = "surface"): string {
+export function fragmentOf(shading: Shading, samples: number, pass: "surface" | "outline" = "surface"): string {
   const { textures, facts } = shading;
   const { own, theirs } = textsOf(shading);
   const [values, scene] = [kindsOf(shading, "values"), kindsOf(shading, "scene")];
@@ -226,5 +225,6 @@ ${own.map(({ text }, at) => `#line 1 ${at + 1}\n${text}\n`).join("")}
 ${own.flatMap(({ text }) => macrosOf(text)).map((name) => `#undef ${name}`).join("\n")}
 ${theirs.map(({ text }, at) => `#line 1 ${own.length + at + 1}\n${text}\n`).join("")}
 #line 1 0
+${covered(samples)}
 ${pass === "surface" ? SURFACE(shading) : OUTLINE(shading)}`;
 }

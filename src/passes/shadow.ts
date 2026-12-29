@@ -9,7 +9,7 @@ import { cross, dot, plus, scaled, unit, type Vec3 } from "../math/vector.ts";
 import type { Pass } from "./pass.ts";
 import { drawEach, type Stage } from "./stage.ts";
 
-const SIDE = 1024;
+const SIDE = 2048;
 
 const FRAGMENT = `${HEAD}
 in vec2 scena_uv;
@@ -72,8 +72,14 @@ export class Shadow implements Pass {
 
 /** The matrix from camera space to a light's space, looking along `from` with the whole sphere in view. */
 export function toShadow(centre: Vec3, radius: number, from: Vec3): Mat4 {
-  const ahead = unit(scaled(from, -1));
-  const right = unit(cross(ahead, Math.abs(ahead[1]) > 0.95 ? [1, 0, 0] : [0, 1, 0]));
+  const direction = unit(from);
+  const ahead = scaled(direction, -1);
+  // Rotate the camera's right axis along the shortest arc from +Z to the light.
+  // Switching reference axes as the light passes overhead rotates the texel grid in one frame.
+  const [x, y, z] = direction;
+  const span = Math.hypot(x, y);
+  const turn = span > 0 ? (1 - z) * (x / span) : 0;
+  const right: Vec3 = span > 0 ? [1 - turn * (x / span), -turn * (y / span), -x] : [1, 0, 0];
   const up = cross(right, ahead);
   const reach = Math.max(radius, 1e-6);
   const at = plus(centre, scaled(ahead, -2 * reach));

@@ -3,9 +3,9 @@ import { ScenaError } from "../contract/error.ts";
 /** A canvas's WebGL2 context, as every viewer opens it. */
 export function contextOf(canvas: HTMLCanvasElement): WebGL2RenderingContext {
   const gl = canvas.getContext("webgl2", { alpha: true, antialias: false, depth: false, premultipliedAlpha: true });
-  if (!gl) throw new ScenaError("This browser has no WebGL2, which Scena draws with.");
+  if (!gl) throw new ScenaError("This browser has no WebGL2, which Scena draws with.", { code: "CONTEXT_UNAVAILABLE" });
   // A canvas returns its existing context even if that context is lost, and calls on it then fail silently.
-  if (gl.isContextLost()) throw new ScenaError("This canvas has lost its WebGL context. Use another canvas.");
+  if (gl.isContextLost()) throw new ScenaError("This canvas has lost its WebGL context. Use another canvas.", { code: "CONTEXT_LOST" });
   return gl;
 }
 
@@ -56,5 +56,5 @@ export class Context {
 
 /** The error of a call that was waiting on a viewer when it was disposed, or came after. */
 export function disposed(): ScenaError {
-  return new ScenaError("The viewer has been disposed.");
+  return new ScenaError("The viewer has been disposed.", { code: "DISPOSED" });
 }

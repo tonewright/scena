@@ -4,8 +4,11 @@ import { HEAD } from "../glsl/chunks.ts";
 import { UNITS } from "../glsl/units.ts";
 import { BLOCK_FORMATS, bytesOf, formatsOf, levelsOf, sideOf, storedAs } from "./formats.ts";
 import { covering, type Gpu } from "./gpu.ts";
+import { allocate } from "./target.ts";
 import { Pace } from "./pace.ts";
 import type { Program } from "./program.ts";
+
+const TEXTURE_MAX_ANISOTROPY_EXT = 0x84fe;
 
 const FOLD = `${HEAD}
 uniform ivec2 ratio;
@@ -100,7 +103,7 @@ export class Textures {
         this.finish(key, one, true);
         if (this.waiting.has(key) && !one.failed) break;
       }
-      pace.end();
+      if (this.isBusy) pace.end();
     }
     return [...this.waiting.values()].some((one) => !this.failureOf(one));
   }
@@ -118,6 +121,8 @@ export class Textures {
       if (one.failed) throw one.failed;
       return;
     }
+    // Let the GPU take the initial uploads while the page waits for its next turn.
+    this.pace.end();
     this.abandon(key);
     this.waiting.set(key, one);
   }
@@ -128,9 +133,9 @@ export class Textures {
     if (waiting && !waiting.failed && !this.isStuck(waiting)) this.finish(key, waiting);
     if (waiting?.failed) throw waiting.failed;
     const held = this.held.get(key);
-    if (!held) throw new ScenaError(this.waiting.has(key) ? `The texture ${key} is not ready yet: await the viewer's ready().` : `The viewer has no texture named ${key}.`);
-    if (!held.plain) throw new ScenaError(`The texture ${key} is not plain rgba8, so part of it cannot be written.`);
-    if (x < 0 || y < 0 || x + width > held.width || y + height > held.height || data.length < width * height * 4) throw new ScenaError(`${width} by ${height} texels at ${x}, ${y} are not all in ${key}, or are not all given.`);
+    if (!held) throw new ScenaError(this.waiting.has(key) ? `The texture ${key} is not ready yet: await the viewer's ready().` : `The viewer has no texture named ${key}.`, { code: "INVALID_TEXTURE" });
+    if (!held.plain) throw new ScenaError(`The texture ${key} is not plain rgba8, so part of it cannot be written.`, { code: "INVALID_TEXTURE" });
+    if (x < 0 || y < 0 || x + width > held.width || y + height > held.height || data.length < width * height * 4) throw new ScenaError(`${width} by ${height} texels at ${x}, ${y} are not all in ${key}, or are not all given.`, { code: "INVALID_TEXTURE" });
     if (width === 0 || height === 0) return;
     const { gl } = this.gpu;
     this.gpu.edit(held.texture);
@@ -186,9 +191,13 @@ export class Textures {
   /** Upload the rest of `key`, or with `paced` what fits in this share. A failure is kept in `one`. */
   private finish(key: string, one: Waiting, paced = false): void {
     const { texture, steps } = one;
+    // A buffer that was transferred away reads as empty.
+    if (texture.data.length === 0) {
+      steps.return(null as never);
+      one.failed = new ScenaError(`The texture ${key} could not be uploaded: its data is gone. Keep it until the viewer's ready() resolves.`, { code: "TEXTURE_UPLOAD" });
+      return;
+    }
     try {
-      // A buffer that was transferred away reads as empty.
-      if (texture.data.length === 0) throw new Error("its data is gone. Keep it until the viewer's ready() resolves");
       while (!paced || this.pace.fits(BAND)) {
         const step = steps.next();
         if (step.done) return this.hold(key, texture, step.value);
@@ -196,7 +205,7 @@ export class Textures {
       }
     } catch (why) {
       steps.return(null as never);
-      one.failed = new ScenaError(`The texture ${key} could not be uploaded: ${(why as Error).message}.`);
+      one.failed = why instanceof ScenaError ? why : new ScenaError(`The texture ${key} could not be uploaded.`, { code: "TEXTURE_UPLOAD", cause: why });
     }
   }
 
@@ -215,7 +224,7 @@ export class Textures {
     const { format, levels = 1, srgb, wrap } = texture;
     const [across, down] = drawnOf(texture);
     const folded = isFolded(texture);
-    const made = gl.createTexture();
+    const made = allocate(gl);
     let whole = false;
     try {
       if (folded) yield* this.folded(texture, made, across, down);
@@ -237,7 +246,7 @@ export class Textures {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, edge);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, edge);
-      if (gpu.anisotropy > 1) gl.texParameterf(gl.TEXTURE_2D, 0x84fe, gpu.anisotropy);
+      if (gpu.anisotropy > 1) gl.texParameterf(gl.TEXTURE_2D, TEXTURE_MAX_ANISOTROPY_EXT, gpu.anisotropy);
       whole = true;
       return made;
     } finally {
@@ -273,7 +282,7 @@ export class Textures {
     const { gpu } = this;
     const { gl } = gpu;
     const { format, width, height, srgb, keep } = texture;
-    const from = gl.createTexture();
+    const from = allocate(gl);
     try {
       gpu.edit(from);
       gl.texStorage2D(gl.TEXTURE_2D, 1, storedAs(gl, format, srgb), width, height);
@@ -302,7 +311,7 @@ export class Textures {
   private checked(key: string, texture: Texture): void {
     const { format, width, height, data, levels = 1, srgb } = texture;
     const refuse = (why: string): never => {
-      throw new ScenaError(`The texture ${key} ${why}.`);
+      throw new ScenaError(`The texture ${key} ${why}.`, { code: "INVALID_TEXTURE" });
     };
     if (!this.formats.includes(format)) refuse(`is in ${format}, which this GPU cannot read`);
     if (srgb && format !== "rgba8" && BLOCK_FORMATS[format].srgb === null) refuse(`is ${format}, which holds no sRGB colour`);

@@ -3,9 +3,10 @@
 **Status:** record, 2026-12-26. What a frame, loading a model, a pick and memory cost on one machine, and how to measure them on yours.
 
 `npm run bench` draws a generated character on your GPU in Playwright's Chromium ([install it first](../CONTRIBUTING.md)). It
-runs three times and prints `open` for each run. The other rows come from the third run: `reopen` and `held` are one
+runs three times and prints one JSON record in milliseconds. `open` includes all runs. The other timings use the third run.
+`reopen` and `held` are one
 measurement each, and the rest are medians of 60. Page time is the time spent in the `draw` call. GPU time comes from the
-GPU's timer query.
+GPU's timer query. A missing or disjoint GPU timer gives `null`.
 
 The character has 160,000 vertices with eight bone slots each, two of them weighted, and 319,200 triangles in 44 parts with a
 material each. It has 16 colour textures of 1024² and 4 normal maps of 512². It is drawn at 2568 by 1636 pixels with four
@@ -63,7 +64,27 @@ before. The first frame after a pause takes about 30 ms instead of 10, and holds
 
 Deleted textures are given back only when something on the page is next drawn.
 
+## Coverage and timing
+
+The coverage attachment adds one byte per sample while drawing. At 2568 by 1636 with four
+samples that is about 16 MiB before driver overhead. Only the half-float colour buffer
+is resolved. The coverage attachment is discarded with depth and released on idle.
+
+Timer queries are deleted even after an interrupted run. The benchmark stops on an
+incomplete frame, a context loss while waiting or a query that takes longer than 15 seconds.
+A missing timer or a disjoint clock still produces a null GPU time.
+
 ## Comparing
 
 GPU clock speed varies with load: one row differed by two thirds between days. To compare two versions, alternate their runs.
 No integrated GPU has been measured.
+
+## Reading startup and tail timings
+
+The three entries in `startup` correspond to the three `open` times. `setup` includes the viewer,
+mesh and initial textures. `waiting` includes outstanding uploads and compilation through `ready()`.
+`firstDraw` ends when the benchmark reads a pixel from the first picture. Setup and GPU work can overlap.
+
+For highlight, orbit, pose and reshape, `pageP95` and `gpuP95` report the nearest-rank 95th percentile
+of the same 60 frames as the medians. Compare repeated launches. The four-frame batches in this test
+can queue more work than a viewer that draws once per animation frame.

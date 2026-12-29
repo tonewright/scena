@@ -7,7 +7,7 @@ import { Textures } from "../gpu/textures.ts";
 import { centreOf } from "../math/box.ts";
 import { apply, IDENTITY, multiply } from "../math/matrix.ts";
 import type { Vec3 } from "../math/vector.ts";
-import { Finisher } from "../passes/finish.ts";
+import { checkFinish, Finisher } from "../passes/finish.ts";
 import { Heats } from "../passes/heat.ts";
 import { LineSets } from "../passes/lines.ts";
 import { Memo } from "../passes/memo.ts";
@@ -42,6 +42,8 @@ export class Renderer {
   private readonly memo = new Memo();
   private shadowKey: Vec3 | null = null;
   private needsMask = false;
+  private pair = false;
+  private hasLayers = false;
   private hasDepth = false;
   private hasOcclusion = false;
   private last: Stage | null = null;
@@ -85,13 +87,14 @@ export class Renderer {
     if (!wanted || this.isWaiting(frame)) return false;
     const { gl, gpu, textures } = this;
     const lit = frame.show === undefined;
+    if (lit && frame.finish) checkFinish(frame.finish);
     const outlined = lit && frame.outline !== undefined;
     const inked = outlined && frame.outline?.inside !== false;
     const over = (kind: Overlay["kind"]) => frame.over?.some((one) => one.kind === kind) ?? false;
     if (!areReady([
       this.finisher,
       ...(wanted.reaches ? [this.shadow] : []),
-      ...(wanted.depth || wanted.closed || inked ? [this.relief] : []),
+      ...(wanted.depth || wanted.closed || wanted.detail || inked ? [this.relief] : []),
       ...(outlined ? [this.outlines] : []),
       ...(over("heat") ? [this.heats] : []),
       ...(over("lines") ? [this.lines] : []),
@@ -100,13 +103,17 @@ export class Renderer {
     const now = stage(gl, frame, this.meshes, size);
     if (!this.memo.holds(now, textures)) {
       this.shadowKey = null;
-      this.needsMask = now.items.some(({ draw }) => draw.shadow === false);
+      const foreground = now.items.some(({ draw }) => draw.material.screen === "foreground");
+      this.needsMask = foreground || now.items.some(({ draw }) => draw.shadow === false);
+      this.pair = foreground && now.items.some(({ draw }) => draw.material.screen === "detail");
+      this.hasLayers = false;
       this.hasDepth = this.hasOcclusion = false;
     }
 
     const key = frame.light.key.to;
     const shadowed = wanted.reaches && now.radius > 0;
-    const closed = (wanted.closed || inked) && now.items.length > 0;
+    const layers = this.pair && wanted.detail;
+    const closed = (layers || wanted.closed || inked) && now.items.length > 0;
     const depth = closed || (wanted.depth && now.items.length > 0);
     const masked = depth && this.needsMask;
     this.view.send(now, shadowed ? toShadow(now.centre, now.radius, key) : IDENTITY, { shadowed, depth, closed, masked });
@@ -115,9 +122,11 @@ export class Renderer {
       this.shadow.draw(now, textures);
       this.shadowKey = key;
     }
-    if (depth && !this.hasDepth) {
-      this.relief.draw(now, textures, masked);
+    if (depth && (!this.hasDepth || (layers && !this.hasLayers))) {
+      this.relief.draw(now, textures, masked, layers);
       this.hasDepth = true;
+      this.hasLayers = layers;
+      this.hasOcclusion = false;
     }
     if (closed && !this.hasOcclusion) {
       this.relief.close();
@@ -134,7 +143,7 @@ export class Renderer {
     this.surfaces.sweep();
     if (inked && closed && frame.outline) this.relief.ink(frame.outline);
     this.heats.draw(now, this.meshes, textures);
-    this.finisher.end(lit ? (frame.finish ?? {}) : { tone: false }, groundOf(now));
+    this.finisher.end(lit ? (frame.finish ?? {}) : { tone: false }, groundOf(now), size.scale);
     this.lines.draw(now, this.meshes);
     gpu.array(null);
     this.last = now;

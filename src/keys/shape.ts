@@ -30,8 +30,8 @@ export function reshaped(positions: Float32Array, keys: readonly Key[], weights:
 
 /** Refuse offsets, normals and tangents that are not for `count` vertices. */
 export function checkRun(name: string, count: number, deltas: Float32Array, facing: Int8Array | undefined): void {
-  if (deltas.length !== count * 3) throw new ScenaError(`The key ${name} moves ${count} vertices and has ${deltas.length} numbers of deltas, which needs 3 per vertex.`);
-  if (facing && facing.length !== count * 8) throw new ScenaError(`The key ${name} moves ${count} vertices and has ${facing.length} numbers of facing, which needs 8 per vertex.`);
+  if (deltas.length !== count * 3) throw new ScenaError(`The key ${name} moves ${count} vertices and has ${deltas.length} numbers of deltas, which needs 3 per vertex.`, { code: "INVALID_MESH" });
+  if (facing && facing.length !== count * 8) throw new ScenaError(`The key ${name} moves ${count} vertices and has ${facing.length} numbers of facing, which needs 8 per vertex.`, { code: "INVALID_MESH" });
 }
 
 /** A mesh's shape keys over its rest positions. Only the parts whose weights or deltas changed are computed again. */
@@ -43,12 +43,22 @@ export class Shape {
   constructor(private readonly rest: Float32Array, private readonly faces: Facing, keys: readonly Key[]) {
     this.keys = keys.map(({ name, vertices, deltas, facing }) => ({ name, vertices: vertices.slice(), deltas: deltas.slice(), facing: facing?.slice() }));
     const moving = this.keys.flatMap((key, order) => (key.vertices.length > 0 ? runsOf(key.vertices).map((run) => ({ key, order, weight: 0, changed: false, ...run })) : []));
-    this.stretches = joined(moving).map(({ first, end, of }) => ({ first, end, positions: new Float32Array((end - first) * 3), runs: of.sort((a, b) => a.order - b.order) }));
+    const ranges = joined(moving);
+    // Keep independently editable stretches side by side so a weight change can upload them together.
+    const storage = new Float32Array(ranges.reduce((size, range) => size + (range.end - range.first) * 3, 0));
+    let offset = 0;
+    this.stretches = ranges.map(({ first, end, of }) => {
+      const length = (end - first) * 3;
+      const positions = storage.subarray(offset, offset + length);
+      offset += length;
+      return { first, end, positions, runs: of.sort((a, b) => a.order - b.order) };
+    });
   }
 
   /** What to upload for `weights`, with every key applied. Empty if nothing changed. */
   at(weights: ReadonlyMap<string, number>): Laid[] {
-    return this.stretches.flatMap((stretch) => {
+    const changes: Laid[] = [];
+    for (const stretch of this.stretches) {
       let some = false;
       for (const run of stretch.runs) {
         const next = weights.get(run.key.name) ?? 0;
@@ -56,18 +66,22 @@ export class Shape {
         run.weight = next;
         some ||= run.changed;
       }
-      return some ? joined(stretch.runs.filter((run) => run.changed)).map((range) => this.laid(stretch, range)) : [];
-    });
+      if (!some) continue;
+      for (const range of joined(stretch.runs.filter((run) => run.changed))) {
+        append(changes, this.laid(stretch, range));
+      }
+    }
+    return changes;
   }
 
   /** Overwrite a range of the key `name`. The next `at` computes the vertices it moves. */
   write(name: string, { from, deltas, facing }: KeyRun): void {
     const named = this.keys.filter((key) => key.name === name);
-    if (named.length !== 1) throw new ScenaError(`${named.length === 0 ? "No key is" : "Several keys are"} named ${name}.`);
+    if (named.length !== 1) throw new ScenaError(`${named.length === 0 ? "No key is" : "Several keys are"} named ${name}.`, { code: "INVALID_MESH" });
     const [key] = named;
     checkRun(name, Math.floor(deltas.length / 3), deltas, facing);
     const to = from + deltas.length / 3;
-    if (from < 0 || to > key.vertices.length) throw new ScenaError(`The key ${name} has ${key.vertices.length} moves, and ${from} to ${to} was written.`);
+    if (from < 0 || to > key.vertices.length) throw new ScenaError(`The key ${name} has ${key.vertices.length} moves, and ${from} to ${to} was written.`, { code: "INVALID_MESH" });
     key.deltas.set(deltas, from * 3);
     if (facing) key.facing?.set(facing, from * 8);
     for (const { runs } of this.stretches) for (const run of runs) if (run.key === key && run.from < to && from < run.to) run.weight = NaN;
@@ -110,6 +124,16 @@ export class Shape {
 /** The same bytes as 32-bit numbers. The array must start its own buffer. */
 function wide({ buffer, byteOffset, length }: Int8Array): Int32Array {
   return new Int32Array(buffer, byteOffset, length >> 2);
+}
+
+function append(changes: Laid[], next: Laid): void {
+  const last = changes.at(-1);
+  if (!last || last.facing || next.facing || last.first + last.positions.length / 3 !== next.first) {
+    changes.push(next);
+    return;
+  }
+  const { buffer, byteOffset, length } = last.positions;
+  changes[changes.length - 1] = { first: last.first, positions: new Float32Array(buffer, byteOffset, length + next.positions.length) };
 }
 
 function runsOf(vertices: Uint32Array): Run[] {

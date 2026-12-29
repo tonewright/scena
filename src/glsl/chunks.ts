@@ -39,7 +39,7 @@ layout(std140) uniform scena_View {
 export const VIEW_WORDS = 48 + 9 * 4;
 
 /** The bits of `scena_worn`: what a draw's material has. A shading's own textures use the bits from `own` on. */
-export const WORN = { base: 1, cut: 2, cutout: 4, blend: 8, shown: 16, shownSrgb: 32, nonCaster: 64, own: 7 } as const;
+export const WORN = { base: 1, cut: 2, cutout: 4, blend: 8, shown: 16, shownSrgb: 32, nonCaster: 64, own: 7, foreground: 1 << 20, detail: 1 << 21 } as const;
 
 /** A pixel's coverage, from the base colour's alpha and the cut. Every pass uses this rule. */
 export const COVERAGE = `
@@ -59,13 +59,6 @@ float scena_kept(vec2 uv) {
 float scena_covered(vec2 uv) {
   bool holed = (scena_worn & ${WORN.base}) != 0 && (scena_worn & ${WORN.cutout | WORN.blend}) != 0;
   return (holed ? scena_sharp(texture(scena_base, uv).a, scena_cutoff) : 1.0) * scena_kept(uv);
-}
-
-// Four samples give five coverage steps. Offsetting each of 2 by 2 pixels by a quarter of a step gives seventeen. The
-// outline uses the same offsets as its surface, or it would show through it.
-float scena_share(float covered) {
-  ivec2 at = ivec2(gl_FragCoord.xy) & 1;
-  return covered > 0.0 && covered < 1.0 ? covered + (float((at.x ^ at.y) * 2 + at.y) - 1.5) / 16.0 : covered;
 }`;
 
 /**
@@ -154,11 +147,25 @@ vec3 scena_normal() {
   return normalize(gl_FrontFacing ? scena_facing : -scena_facing);
 }`;
 
-/** The sRGB curves, and the tone curve. */
+/** The sRGB and tone curves. */
 export const COLOUR = `${TRANSFER}
 
 const float SCENA_WHITE = 2.2;
 
 vec3 scena_tone(vec3 c) {
   return c * (1.0 + c / (SCENA_WHITE * SCENA_WHITE)) / (1.0 + c);
+}
+
+vec3 scena_filmic(vec3 c) {
+  c = max(c, vec3(0.0));
+  float peak = max(c.r, max(c.g, c.b));
+  c *= 1.16 * peak / (peak + 0.05);
+  const float start = 0.235;
+  const float span = 1.0 - start;
+  vec3 excess = max(c - start, vec3(0.0));
+  vec3 rolled = min(c, vec3(start)) + span * excess / (span + excess);
+  // Keep some of the original channel ratios until the highlight approaches white.
+  float white = max(rolled.r, max(rolled.g, rolled.b));
+  vec3 preserved = c * (white / max(max(c.r, max(c.g, c.b)), 1e-6));
+  return mix(rolled, preserved, 0.55 / (1.0 + 0.38 * peak));
 }`;

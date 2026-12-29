@@ -24,6 +24,7 @@ export class Memo {
       this.see(first);
       this.see(count);
       this.see(draw.shadow === false ? 0 : 1);
+      this.see(draw.material.screen === "foreground" ? 1 : draw.material.screen === "detail" ? 2 : 0);
       // A solid part's colour is not an input, so painting on it does not redraw these passes.
       const holed = draw.material.coverage !== undefined && draw.material.coverage !== "solid";
       this.see(holed ? (draw.material.cutoff ?? 0.5) : -1);

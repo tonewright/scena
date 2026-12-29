@@ -46,18 +46,18 @@ export function write(layout: Layout, values: Values | undefined, into: Words, f
     const place = layout.places.get(name);
     if (!place) {
       if (loose) continue;
-      throw new ScenaError(`${whose} declares no value ${name}.`);
+      throw new ScenaError(`${whose} declares no value ${name}.`, { code: "INVALID_SHADING" });
     }
     const to = place.whole ? into.ints : into.floats;
     const fits = typeof value === "number" ? place.each === 1 && place.count === 1 : value.length <= place.each * place.count && value.length % place.each === 0;
     if (!fits && loose) continue;
     if (typeof value === "number") {
-      if (!fits) throw new ScenaError(`${whose} takes ${place.each * place.count} numbers for ${name}, and was given one.`);
+      if (!fits) throw new ScenaError(`${whose} takes ${place.each * place.count} numbers for ${name}, and was given one.`, { code: "INVALID_SHADING" });
       to[from + place.at] = value;
       continue;
     }
     if (!fits) {
-      throw new ScenaError(`${whose} takes ${place.each * place.count} numbers for ${name}, and was given ${value.length}.`);
+      throw new ScenaError(`${whose} takes ${place.each * place.count} numbers for ${name}, and was given ${value.length}.`, { code: "INVALID_SHADING" });
     }
     for (let i = 0; i < value.length; i++) to[from + place.at + Math.floor(i / place.each) * place.stride + (i % place.each)] = value[i];
   }

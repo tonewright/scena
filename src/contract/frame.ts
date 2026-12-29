@@ -20,7 +20,7 @@ export type Frame = {
   readonly morphs?: Readonly<Record<string, ReadonlyMap<string, number>>>;
   /** A line around every draw. None by default. */
   readonly outline?: Outline;
-  /** Bloom, floor and tone curve. Only the tone curve by default. */
+  /** Final colour, bloom and floor. Only the tone curve by default. Ignored in debug views. */
   readonly finish?: Finish;
   /**
    * A debug view instead of the shading: the unlit colour, or each draw's `shown` texture. `channel: null` shows all
@@ -73,18 +73,33 @@ export type Outline = {
   readonly width: number;
   /** A vertex colour channel that scales the width. */
   readonly taper?: Channel;
+  /** Follow the perspective projection of the normal and ease out where its direction vanishes. */
+  readonly perspective?: boolean;
   /** Draw inner folds and creases. True by default. Use "soft" for a filtered, lighter stroke. */
   readonly inside?: boolean | "soft";
 };
 
 /** Effects applied to the whole picture. */
 export type Finish = {
-  /** Brightness over `threshold` spreads with `strength`. `halo` multiplies it outside the shape. */
-  readonly bloom?: { readonly threshold: number; readonly strength: number; readonly halo?: number };
-  /** Strength of the floor's reflection. */
+  /** Soften interior steps and reduce coverage patterns at fractional render scales in CSS pixels. Off by default. */
+  readonly smoothEdges?: boolean;
+  /** Exposure in stops before bloom and tone mapping. Defaults to zero. Values outside [-16, 16] throw a ScenaError. */
+  readonly exposure?: number;
+  /** Linear RGB multipliers before bloom. Defaults to white. Each must be finite and in [0, 8] or drawing throws. */
+  readonly balance?: Vec3;
+  /** Spread bright light across the image. All fields must be finite and nonnegative. Threshold and knee use exposed linear luminance. */
+  readonly bloom?: {
+    readonly threshold: number;
+    readonly strength: number;
+    /** Multiply bloom outside the silhouette. Defaults to one. */
+    readonly halo?: number;
+    /** Half-width of a soft, filtered transition. Defaults to zero. Must be finite and between zero and threshold. */
+    readonly knee?: number;
+  };
+  /** Finite nonnegative strength of the floor's reflection. */
   readonly floor?: number;
-  /** Whether to apply the tone curve, which keeps bright light within what a screen can show. True by default. */
-  readonly tone?: boolean;
+  /** Use the standard curve (default), false to clamp, or "filmic" for softer shadows and a gradual highlight roll-off. */
+  readonly tone?: boolean | "filmic";
 };
 
 /** Lines and dots drawn over a mesh, or a heat map on it. */

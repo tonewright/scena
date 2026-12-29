@@ -1,6 +1,6 @@
 # Scena's design
 
-**Status:** built, 2026-12-27. What belongs in Scena, its source folders, and its decisions with the alternatives rejected. The [roadmap](../ROADMAP.md) has what may come next.
+**Status:** built, 2026-12-29. What belongs in Scena, its source folders, and its decisions with the alternatives rejected. The [roadmap](../ROADMAP.md) has what may come next.
 
 ## Scope
 
@@ -54,8 +54,12 @@ separate entry points, loaded only when imported.
 5. **A mesh keeps its own axes.** The vertex shader applies the mesh's space as a matrix. If that matrix mirrors, the winding
    and the tangents' handedness are flipped too.
 6. **Transparency uses multisample coverage.** Alpha sets how many of a pixel's four samples are drawn. Dithering over 2 by 2
-   pixels gives 17 steps, and no draw needs sorting. *Rejected: sorting parts, which fails for hair and for a skirt around
-   legs.*
+   pixels gives 17 steps, and no draw needs sorting. Output zero supplies alpha to coverage. Output one writes
+   linear colour and zero alpha to every covered sample. Its clear alpha is one, so resolved alpha counts empty
+   samples. The R8 attachment at zero is discarded. Choose a sample count supported by all attachments.
+   With single-sample storage the shader compares coverage to a spatial threshold instead.
+   *Rejected: sorting parts, which fails for overlapping surfaces, and blending away alpha in the colour buffer,
+   which produced different RGB values on repeated multisampled draws.*
 7. **A frame waits for its shaders and textures without blocking the page.** Until they are ready, the previous picture
    stays, or the shading named by `until` is used. The frame is drawn again when they are. Two things still block: compiling
    in a browser without `KHR_parallel_shader_compile`, and uploading meshes.
@@ -100,5 +104,56 @@ separate entry points, loaded only when imported.
     The normal buffer marks non-casters in alpha. When occlusion runs it carries the mark in a second channel.
     A target with that channel costs one extra byte per pixel and stays allocated until resize or release.
     This keeps visible surfaces in the silhouette without letting them cast contact shadows.
-    The optional soft inner line filters depth and normal changes along four axes before blending. A blur of the
-    finished image would soften texture detail and change coverage.
+    Each contact step interpolates four hit weights. Blending raw depths would invent surfaces across gaps.
+    Soft inner lines average crease strengths at the pixel and its four neighbours. Testing depth and normals
+    before averaging keeps gaps intact. Blurring the finished image would soften texture detail and change coverage.
+19. **Exposure and colour balance belong to the frame.** Multiply linear RGB by `2 ** exposure` and the three
+    `balance` factors before the bloom threshold and the tone curve. The blur stores scene values so bright exposures
+    stay within the buffer's range. The last pass applies the multiplier once to the combined light, including
+    reflections. Heat maps receive the same finish. Line overlays and `Frame.show` views skip it.
+    *Rejected: adjusting individual lights, which misses emissive surfaces, and grading the canvas, which cannot recover clipped highlights or change bloom.*
+20. **The filmic curve and soft bloom are independent choices.** `tone: "filmic"` bends the darkest values toward
+    black while keeping middle grey close to 18%. Above the linear part, a smooth curve approaches white. Retaining
+    some of the original RGB ratios keeps a bright colour from losing its tint too early. The default curve and
+    `tone: false` keep their previous meaning. *Rejected: making the curve global, which changes inspection views.*
+21. **Bloom can start gradually.** A positive `bloom.knee` replaces the corner at the threshold with a quadratic
+    transition extending one knee to either side. Both are measured in exposed linear luminance. At the threshold
+    a quarter of the knee contributes to bloom. Sixteen bilinear samples cover each reduced pixel before blur,
+    each with its own threshold test. Zero keeps the original centre sample. *Rejected: thresholding the average,
+    which loses narrow highlights. A full-resolution bloom target would add another pass and buffer.*
+22. **The key light rotates the shadow grid along the shortest arc from camera +Z.** This avoids a sudden
+    change of reference axis near overhead lights. At exactly -Z the arc is ambiguous and the grid uses camera
+    right. Light paths close to that direction can still rotate the grid quickly. A frame remains independent
+    of previous views. The 2048-square map resolves narrow casters. Sixteen bilinear depth comparisons apply
+    a seven-texel tent filter per axis. *Rejected: relying on a lower resolution with a wider filter, which
+    softens the penumbra but still lets individual caster texels appear and disappear as the light moves.*
+23. **Two optional screen roles share the relief pass.** When a shading requests hidden details and both
+    roles occur, draw ordinary and detail surfaces into the usual depth and normals plus an R8 mask. Draw
+    foreground surfaces last with mask writes off. Only a visible foreground over a marked nearest surface
+    qualifies. The occlusion target grows to RGBA8 to carry the result, for four extra bytes per pixel over
+    unmasked R8 occlusion including the mask. No material sampler is lost. Changing a role invalidates relief.
+    Store visible and hidden detail in separate channels. A point lookup checks the hidden surface. Bilinear
+    reads of visible coverage in mirrored pairs give the same response on either side of a narrow strip.
+    *Rejected: sorting translucent draws by object centre, which fails on intersecting surfaces. A separate
+    shaded colour buffer would repeat lighting and add a texture binding.*
+24. **Perspective outlines follow the projected normal in pixel space.** The offset fades as its direction
+    becomes undefined. Existing outlines keep their original projection. *Rejected: a blur after the surface
+    pass, which also changes texture detail and leaves the direction unstable.*
+25. **Optional edge smoothing runs in the finish pass.** With `finish.smoothEdges`, compare display brightness on
+    both axes and check the diagonals where both axes vary. Blend toward the quieter axis only at discontinuities.
+    The brightness filter reads up to eight neighbours, reusing the centre's bloom. Clamp display light before blending so
+    a bright point cannot bleach its neighbours. At fractional render scales, partial coverage can show the 2 by 2 dither
+    pattern when the canvas resamples it. For nonempty pixels, take four additional bilinear samples to compare
+    overlapping periods. Rescale premultiplied colour and alpha together only where their means agree.
+    Skip sparse areas, where some phases would be empty. Over another layer the pattern may appear
+    in colour alone. For a small colour difference, check for repetition two pixels away in four
+    directions before blending. This can soften repeating texture detail at the same frequency.
+    Scale means buffer pixels per CSS pixel, independent of desktop scaling. This keeps captures reproducible
+    across displays. The compositor can still resample a canvas at fractional display scaling.
+    Inspection views bypass both filters. Smoothing defaults to off. *Rejected: accumulating previous frames, which
+    needs motion information and can leave trails when the caller edits the model.*
+26. **Errors travel to the caller.** Handle a `ScenaError` by its `code`. The message may include resource names and
+    compiler output. Its JSON record contains `level`, `source`, `code` and the first line of `message` (up to 160
+    characters). Only a shader failure unobserved by a pending `ready()` is logged automatically, once per failure.
+    A weak set tracks reported errors without keeping replaced programs' diagnostics alive. *Rejected: logging
+    every throw, which duplicates host reports, and parsing messages, which vary by driver.*

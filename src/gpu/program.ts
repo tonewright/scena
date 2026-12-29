@@ -1,7 +1,8 @@
 import { ScenaError } from "../contract/error.ts";
+import type { Vec3 } from "../math/vector.ts";
 import { BLOCKS, UNITS } from "../glsl/units.ts";
 
-const COMPLETION = 0x91b1;
+const COMPLETION = 0x91b1; // COMPLETION_STATUS_KHR from KHR_parallel_shader_compile.
 
 const BLOCK_NAMES = { scena_View: BLOCKS.view, scena_Material: BLOCKS.material, scena_Scene: BLOCKS.scene } as const;
 
@@ -20,22 +21,30 @@ export class Program {
   private readonly made: WebGLProgram;
   private shaders: WebGLShader[];
   private readonly places = new Map<string, WebGLUniformLocation | null>();
-  private readonly sent = new Map<string, number>();
+  private readonly sent = new Map<string, number | Vec3>();
   /** Why it did not compile; null if it has not failed. */
   failed: ScenaError | null = null;
   ready = false;
 
   constructor(private readonly gl: WebGL2RenderingContext, private readonly source: Source) {
-    this.made = gl.createProgram();
-    this.shaders = [[gl.VERTEX_SHADER, source.vertex], [gl.FRAGMENT_SHADER, source.fragment]].map(([kind, text]) => {
-      const shader = gl.createShader(kind as number);
-      if (!shader) throw new ScenaError("The GPU refused a shader: its context may be lost.");
-      gl.shaderSource(shader, text as string);
-      gl.compileShader(shader);
-      gl.attachShader(this.made, shader);
-      return shader;
-    });
-    gl.linkProgram(this.made);
+    const made = gl.createProgram();
+    if (!made) throw allocationError(gl);
+    this.made = made;
+    this.shaders = [];
+    try {
+      for (const [kind, text] of [[gl.VERTEX_SHADER, source.vertex], [gl.FRAGMENT_SHADER, source.fragment]] as const) {
+        const shader = gl.createShader(kind);
+        if (!shader) throw allocationError(gl);
+        this.shaders.push(shader);
+        gl.shaderSource(shader, text);
+        gl.compileShader(shader);
+        gl.attachShader(made, shader);
+      }
+      gl.linkProgram(made);
+    } catch (error) {
+      this.dispose();
+      throw error;
+    }
   }
 
   /** Whether the driver is done, without waiting. `aside` is whether the browser can report that. */
@@ -84,6 +93,13 @@ export class Program {
     this.gl.uniform2f(this.at(name), x, y);
   }
 
+  vec3(name: string, x: number, y: number, z: number): void {
+    const last = this.sent.get(name);
+    if (typeof last === "object" && last[0] === x && last[1] === y && last[2] === z) return;
+    this.gl.uniform3f(this.at(name), x, y, z);
+    this.sent.set(name, [x, y, z]);
+  }
+
   vec4(name: string, [x, y, z, w]: readonly [number, number, number, number]): void {
     this.gl.uniform4f(this.at(name), x, y, z, w);
   }
@@ -115,12 +131,17 @@ export class Program {
 
   private complaint(): ScenaError {
     const { gl, made, source } = this;
-    if (gl.isContextLost()) return new ScenaError("The WebGL context was lost while a shader compiled.");
+    if (gl.isContextLost()) return new ScenaError("The WebGL context was lost while a shader compiled.", { code: "CONTEXT_LOST" });
     const bad = this.shaders.find((shader) => !gl.getShaderParameter(shader, gl.COMPILE_STATUS));
     const log = (bad ? gl.getShaderInfoLog(bad) : gl.getProgramInfoLog(made)) ?? "";
     const told = log.replace(/\0/g, "").trim().replace(/^(ERROR|WARNING): (\d+):(\d+):/gm, (_, kind: string, part: string, line: string) => `${kind}: ${source.parts?.[Number(part)] ?? "shader"}, line ${line}:`);
-    return new ScenaError(`${source.name} does not compile.\n${told}`);
+    return new ScenaError(`${source.name} does not compile.\n${told}`, { code: "SHADER_COMPILE" });
   }
+}
+
+function allocationError(gl: WebGL2RenderingContext): ScenaError {
+  if (gl.isContextLost()) return new ScenaError("WebGL context lost during shader creation.", { code: "CONTEXT_LOST" });
+  return new ScenaError("The GPU could not allocate a shader program.", { code: "GPU_LIMIT" });
 }
 
 /** Whether every one of `programs` can draw. Throws if one failed to compile. */

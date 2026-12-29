@@ -1,9 +1,11 @@
+import * as coverage from "./coverage.ts";
+import * as failures from "./failures.ts";
 import * as loading from "./loading.ts";
 import * as memory from "./memory.ts";
 import * as mended from "./mended.ts";
 import * as plain from "./trials.ts";
 
-const trials = { ...plain, ...mended, ...loading, ...memory };
+const trials = { ...coverage, ...failures, ...plain, ...mended, ...loading, ...memory };
 
 export type Trials = typeof trials;
 

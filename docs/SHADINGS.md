@@ -61,18 +61,31 @@ Vectors are in camera space (right, up, toward the camera) unless stated otherwi
 | `float closed()` | ambient occlusion, 0 where open |
 | `float silhouette(vec3 normal, float width)` | fraction of the outward line that falls past a depth edge. Pass the eye-space surface normal and a width in CSS pixels |
 | `float contact_shadow(vec3 toward, float reach)` | nearby obstruction along an eye-space direction, from 0 to 1. Reach is a distance in CSS pixels at the surface |
+| `float foreground_at(vec2 offset)` | coverage of a visible foreground caster in front of this surface at an offset in CSS pixels, positive right and up |
+| `float detail_behind(float reach)` | 1 where a visible foreground covers a detail, 0 elsewhere. A positive reach in CSS pixels fades toward fully hidden areas |
 | `vec3 mapped(Surface s, vec3 way)` | the normal for a tangent-space vector, from the tangents, or from the UVs if there are none |
 | `vec3 to_eye(vec3 point)`, `to_eye_direction(vec3 way)` | convert from the mesh's space to camera space |
 | `vec3 srgb_to_linear(vec3)`, `linear_to_srgb(vec3)` | convert a colour |
 
 The shadow map is drawn only if a shading in the frame calls `reaches`, and relief only for inner lines or calls to
-`closed`, `silhouette` or `contact_shadow`. The latter two read the nearest covered depth at the screen resolution.
+`closed`, `silhouette`, `contact_shadow`, `foreground_at` or `detail_behind`. Silhouettes and contacts read the nearest covered depth at the screen resolution.
 A draw with `shadow: false` stays visible to `silhouette` and cannot cast a contact shadow. A caster hidden behind
 it is absent from visible depth. When a non-caster is visible, each contact step can also read a caster mask.
 Both queries need a perspective camera. They return zero for a nonpositive range and ignore samples outside the view.
 A contact ray can miss thin objects and cannot see hidden geometry. Use it with the shadow map for nearby details.
 
-Use `outline.inside: "soft"` for lighter inner strokes sampled across four axes. The default keeps the sharp crease
+Set `screen: "foreground"` on the covering material and `screen: "detail"` on the surface to reveal.
+The nearest surface behind the foreground decides whether a detail is present. Ordinary surfaces block
+it. Use `detail_behind` in the covering surface to reduce `s.opacity`. The query returns zero unless
+both roles occur. A positive reach estimates exposure from 24 bilinear samples in three rings. A separate visible detail
+within that radius can contribute. Masks use geometric coverage before shading. Picking stays unchanged.
+A foreground with `shadow: false` can reveal a detail but contributes nothing to `foreground_at`.
+Both queries return zero in inspection views.
+
+Set `outline.perspective` to follow the projected normal near the edges of the view. The stroke fades
+when the normal points at the camera and its projected direction would flip.
+
+Use `outline.inside: "soft"` for lighter inner strokes that ease across neighbouring pixels as a fold moves. The default keeps the sharp crease
 test. The outer line uses the mesh normals in both cases.
 
 ## Layers

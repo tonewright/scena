@@ -28,8 +28,9 @@ that shows models from a game or a tool. It draws parts; it does not know what a
 - **Pictures change only on purpose.** `npm test` compares every kept picture pixel for pixel. Look at one that changes,
   accept it with `npm run bless`, and say in the commit what changed and why.
 - **Measure speed.** Put the results of `npm run bench` from before and after in the commit.
-- **Fail with a clear message.** For anything it cannot draw, Scena throws a `ScenaError` that names it, before WebGL reports
-  an error.
+- Name non-obvious constants or explain their units and purpose inline. Leave obvious arithmetic alone.
+- Use stable error codes and short messages. Throw `ScenaError` before WebGL fails. Log once at the handling boundary
+  as JSON with `level`, `source`, `code` and `message`. Omit payloads and stacks.
 - **One implementation of each thing.** Look for an existing one first. A replacement deletes the old one in the same change.
 - **Small files.** One subject each, at most 500 lines of code, tests included. None is called `util`, `common`,
   `helpers`, `shared` or `misc`.

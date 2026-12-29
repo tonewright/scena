@@ -3,7 +3,6 @@ import { within, type Layer } from "../contract/shading.ts";
 type Token = { readonly text: string; readonly at: number };
 
 const TOKENS = /[A-Za-z_]\w*|\d[\w.]*|\.\d[\w.]*|[^\s\w]/g;
-const COMMENTS = /\/\/[^\n]*|\/\*[\s\S]*?\*\//g;
 const DIRECTIVES = /^[ \t]*#(?:[^\n\\]|\\[\s\S])*/gm;
 const MACROS = /^[ \t]*#[ \t]*define[ \t]+(\w+)/gm;
 const QUALIFIERS = new Set(["const", "highp", "mediump", "lowp", "flat", "smooth", "centroid", "invariant", "uniform", "in", "out"]);
@@ -35,7 +34,16 @@ export function textWithin(layer: Layer, text: string): string {
 
 /** Leave identifiers and macro bodies intact when checking which passes a shading reads. */
 export function withoutComments(text: string): string {
-  return blanked(text, COMMENTS);
+  const opening = /\/\/|\/\*/g;
+  let out = "", from = 0;
+  for (let match; (match = opening.exec(text));) {
+    const close = match[0] === "//" ? "\n" : "*/";
+    const end = text.indexOf(close, opening.lastIndex);
+    const after = end < 0 ? text.length : end + close.length;
+    out += text.slice(from, match.index) + spaces(text.slice(match.index, after));
+    opening.lastIndex = from = after;
+  }
+  return out + text.slice(from);
 }
 
 /** The macros `text` defines, which would otherwise stay defined in the text after it. */
@@ -45,7 +53,7 @@ export function macrosOf(text: string): readonly string[] {
 
 /** Every name `text` declares outside its functions, macros included. */
 function declared(text: string): readonly string[] {
-  const tokens = tokensOf(blanked(withoutComments(text), DIRECTIVES));
+  const tokens = tokensOf(withoutComments(text).replace(DIRECTIVES, spaces));
   const names = [...macrosOf(text)];
   let i = 0;
   const is = (one: string) => tokens[i]?.text === one;
@@ -109,6 +117,6 @@ function tokensOf(text: string): readonly Token[] {
   return [...text.matchAll(TOKENS)].map(({ 0: one, index }) => ({ text: one, at: index }));
 }
 
-function blanked(text: string, what: RegExp): string {
-  return text.replace(what, (one) => one.replace(/[^\n]/g, " "));
+function spaces(text: string): string {
+  return text.replace(/[^\n]/g, " ");
 }

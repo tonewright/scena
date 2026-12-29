@@ -14,7 +14,7 @@ export function toSrgb(light: number): number {
 /** Convert a CSS colour, `#5af` or `#55aaff`, to linear light. Throws a `ScenaError` for anything else. */
 export function css(hex: string): Vec3 {
   const digits = /^#(?:([0-9a-f]{3})|([0-9a-f]{6}))$/i.exec(hex);
-  if (!digits) throw new ScenaError(`${hex} is not a colour: write #rgb or #rrggbb.`);
+  if (!digits) throw new ScenaError(`${hex} is not a colour: write #rgb or #rrggbb.`, { code: "INVALID_COLOUR" });
   const wide = digits[2] ?? digits[1].replace(/./g, "$&$&");
   const channel = (at: number) => toLinear(parseInt(wide.slice(at, at + 2), 16) / 255);
   return [channel(0), channel(2), channel(4)];

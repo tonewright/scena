@@ -19,6 +19,57 @@ async function tried<K extends keyof Trials>(name: K): Promise<Awaited<ReturnTyp
 }
 
 describe("a viewer", { timeout: 60_000 }, () => {
+  it("smooths partial coverage at fractional scales without expanding the silhouette", async () => {
+    for (const { scale, shape, intact, behind, raw, smooth } of await tried("fractionalCoverage")) {
+      expect(shape).toBe(true);
+      expect(intact).toBe(true);
+      expect(raw.span).toBeGreaterThan(behind ? 5 : 30);
+      expect(Math.abs(raw.mean - smooth.mean)).toBeLessThan(2);
+      if (scale === 2) expect(smooth).toEqual(raw);
+      else expect(smooth.span).toBeLessThan(3);
+    }
+  });
+
+  it("softens isolated steps but preserves a one-pixel straight line, coverage and inspection", async () => {
+    const { peak, reduced, line, diagonal, beside, softened, coverage, inspection, bounded } = await tried("edgeFilter");
+    expect(peak).toBe(255);
+    expect(reduced).toBeLessThan(225);
+    expect(line).toBe(255);
+    expect(diagonal).toBe(0);
+    expect(beside).toBe(255);
+    expect(softened).toBeGreaterThan(30);
+    expect(bounded).toBe(true);
+    expect(coverage).toBe(true);
+    expect(inspection).toBe(true);
+    expect(opened.said).toEqual([]);
+  });
+
+  it("limits inner stroke jumps during a small translation", async () => {
+    const { peak, changes, replay } = await tried("movingLines");
+    expect(changes).toBeGreaterThan(0);
+    expect(peak).toBeLessThan(40);
+    expect(replay).toBe(true);
+    expect(opened.said).toEqual([]);
+  });
+
+  it("gives a centred strip the same partial exposure on either side", async () => {
+    const { difference, partial, gap } = await tried("coveredDetail");
+    expect(gap).toBeGreaterThan(0);
+    expect(partial).toBeGreaterThan(2);
+    expect(difference).toBeLessThanOrEqual(2);
+    expect(opened.said).toEqual([]);
+  });
+
+  it("shows only the nearest detail beneath a visible foreground and reuses its mask", async () => {
+    const { base, added, again, swapped, blocked, quiet, closer, away, changed } = await tried("screenLayers");
+    expect(base.count).toBe(4);
+    expect(added.count).toBe(4);
+    expect(again.count).toBe(2);
+    for (const result of [added, again, swapped, quiet]) expect(result.pixel).toEqual(GREEN);
+    for (const result of [blocked, closer, away, changed]) expect(result.pixel).toEqual([255, 0, 0, 255]);
+    expect(opened.said).toEqual([]);
+  });
+
   it("finds the draw under a point, projects a point and casts a ray", async () => {
     const { answers, sides, off, box, none } = await tried("picks");
     expect(answers).toEqual([7, 70000, null]);
@@ -36,6 +87,18 @@ describe("a viewer", { timeout: 60_000 }, () => {
     expect(first.drawArrays).toBe(again.drawArrays);
     expect(added.drawArrays).toBe(cached.drawArrays + 1);
     expect(cached.drawArrays).toBe(again.drawArrays);
+  });
+
+  it("filters contact and cast shadows across subpixel steps of the light", async () => {
+    const [contact, cast] = await tried("movingShadows");
+    expect(contact.step).toBeLessThan(8);
+    expect(cast.step).toBeLessThan(32);
+    for (const shadow of [contact, cast]) {
+      expect(shadow.filtered).toBe(true);
+      expect(shadow.moved).toBeGreaterThan(32);
+      expect(shadow.replay).toBe(0);
+    }
+    expect(opened.said).toEqual([]);
   });
 
   it("keeps non-casters visible to silhouettes and out of contact shadows", async () => {
@@ -56,6 +119,53 @@ describe("a viewer", { timeout: 60_000 }, () => {
     expect(opened.said).toEqual([]);
   });
 
+  it("applies exposure and colour balance in linear light before bloom", async () => {
+    const result = await tried("exposure");
+    expect(result.base).toEqual([99, 99, 99, 255]);
+    expect(result.up).toEqual([137, 137, 137, 255]);
+    expect(result.grade).toEqual([188, 99, 0, 255]);
+    expect(result.bloom[0]).toBeGreaterThan(result.up[0]);
+    expect(result.bloom[0]).toBeLessThanOrEqual(149);
+    expect(result.greenBloom[1]).toBeGreaterThan(result.green[1]);
+    expect(result.shown).toEqual(result.texture);
+    expect(result.missing).toMatch(/balance/i);
+    expect(result.below).toEqual(result.base);
+    expect(result.unlit).toEqual(result.source);
+    expect(result.invalid).toMatch(/exposure/i);
+    expect(result.negative).toMatch(/balance/i);
+    expect(result.restored).toEqual(result.base);
+    expect(opened.said).toEqual([]);
+  });
+
+  it("rolls bright light toward white while retaining distinct stops", async () => {
+    const { steps, warm, standard } = await tried("filmic");
+    expect(warm[0]).toBeGreaterThan(warm[1]);
+    expect(warm[1]).toBeGreaterThan(warm[2]);
+    expect(warm[0]).toBeLessThan(255);
+    expect(standard.slice(0, 2)).toEqual([255, 255]);
+    expect(steps[0]).toBe(0);
+    expect(steps[1]).toBeLessThan(25);
+    expect(steps[2]).toBeGreaterThan(110);
+    expect(steps[2]).toBeLessThan(121);
+    for (let i = 1; i < steps.length; i++) expect(steps[i]).toBeGreaterThan(steps[i - 1]);
+    expect(steps.at(-1)).toBeLessThan(255);
+  });
+
+  it("admits bloom gradually near its threshold and keeps dark colours clean", async () => {
+    const { low, base, edge, cutoff, disabled, invalid } = await tried("softBloom");
+    expect(low).toBe(base);
+    expect(edge).toBeGreaterThan(cutoff);
+    expect(disabled).toBe(cutoff);
+    expect(invalid).toMatch(/knee/i);
+  });
+
+  it("retains narrow highlights between the centres of bloom pixels", async () => {
+    const { hard, soft, restored } = await tried("narrowBloom");
+    expect(hard).toBe(0);
+    expect(soft).toBeGreaterThan(0);
+    expect(restored).toBe(hard);
+  });
+
   it("redraws only what changed", async () => {
     const { same, lit, relit, turned, reshaped, bare } = await tried("work");
     // Only the two draws and their two outlines: the shadow, occlusion and the rest are not redrawn.
@@ -71,9 +181,31 @@ describe("a viewer", { timeout: 60_000 }, () => {
     expect(bare.drawElements).toBe(2);
   });
 
+  it("rejects invalid drawing sizes before allocating a context", async () => {
+    for (const code of await tried("invalidSizes")) expect(code).toBe("INVALID_SIZE");
+  });
+
+  it("retries a failed palette growth and batches full bone rows", async () => {
+    expect(await tried("retryPalette")).toEqual({ code: "GPU_LIMIT", uploads: 2, repeated: 0, gl: 0 });
+  });
+
+  it("reports failed texture allocation before WebGL binds a null texture", async () => {
+    expect(await tried("refusedTexture")).toEqual({ code: "GPU_LIMIT", gl: 0 });
+  });
+
+  it("reports an unobserved compile failure as one structured error", async () => {
+    await tried("unobserved");
+    const records = opened.said.filter(line => line.includes("SHADER_COMPILE"));
+    expect(records).toHaveLength(1);
+    expect(JSON.parse(records[0])).toEqual({
+      level: "error", source: "scena", code: "SHADER_COMPILE", message: "The shading broken does not compile.",
+    });
+  });
+
   it("keeps a shading until its replacement is ready, or for good if that does not compile", async () => {
     const { first, kept, second, why, after } = await tried("replaced");
     expect([first, kept, second, after]).toEqual([[255, 0, 0, 255], true, [0, 255, 0, 255], [0, 255, 0, 255]]);
+    expect(opened.said.filter(line => line.includes("SHADER_COMPILE"))).toEqual([]);
     expect(why).toMatch(/^ScenaError: The shading look does not compile\.\nERROR: shade, line 1:.*nothing/);
   });
 
@@ -85,6 +217,10 @@ describe("a viewer", { timeout: 60_000 }, () => {
 
   it("draws with the shading named by until while one compiles, then redraws by itself", async () => {
     expect(await tried("until")).toEqual({ drawn: true, then: [255, 255, 0, 255] });
+  });
+
+  it("shares the upload budget across consecutive ready calls", async () => {
+    expect(await tried("consecutiveUploads")).toEqual({ most: 8, all: 22 });
   });
 
   it("uploads large textures in parts, each once the GPU has taken the last, and draws a frame when its own are there", async () => {
@@ -117,6 +253,10 @@ describe("a viewer", { timeout: 60_000 }, () => {
 
   it("keeps the flat sheets shown last within its budget, and only the current one when hidden", async () => {
     expect(await tried("sheets")).toEqual({ kept: ["b", "c", "d", "e"], large: false, still: true, small: false, lost: true });
+  });
+
+  it("preserves partial coverage without multisampling", async () => {
+    expect(await tried("singleSample")).toEqual([0, 2, 4]);
   });
 
   it("gives a half-transparent white part half its light on the page", async () => {

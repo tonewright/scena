@@ -38,7 +38,7 @@ export class Store {
       this.keep(was);
       return was;
     }
-    if (!this.fits(sheet)) throw new ScenaError(`This GPU cannot show a ${sheet.width} by ${sheet.height} texture.`);
+    if (!this.fits(sheet)) throw new ScenaError(`This GPU cannot show a ${sheet.width} by ${sheet.height} texture.`, { code: "GPU_LIMIT" });
     this.drop(key);
     const held = this.make(sheet);
     this.held.set(key, held);
@@ -124,7 +124,7 @@ export class Store {
     gl.texStorage2D(gl.TEXTURE_2D, levels, format, width, height);
     if (gl.getError() !== gl.NO_ERROR) {
       this.gpu.forget(texture);
-      throw new ScenaError(`The GPU has no room for a ${width} by ${height} texture.`);
+      throw new ScenaError(`The GPU has no room for a ${width} by ${height} texture.`, { code: "GPU_LIMIT" });
     }
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);

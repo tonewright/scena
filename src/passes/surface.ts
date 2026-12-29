@@ -2,7 +2,7 @@ import { ScenaError } from "../contract/error.ts";
 import type { Frame } from "../contract/frame.ts";
 import { within, type Material, type Shading, type Values } from "../contract/shading.ts";
 import type { Gpu } from "../gpu/gpu.ts";
-import { areAllReady, type Program } from "../gpu/program.ts";
+import type { Program } from "../gpu/program.ts";
 import { Slots } from "../gpu/slots.ts";
 import type { Textures } from "../gpu/textures.ts";
 import { vertexOf, WORN } from "../glsl/chunks.ts";
@@ -20,10 +20,12 @@ import { drawEach, type Item, type Stage } from "./stage.ts";
 class Look {
   readonly program: Program;
   readonly line: Program | null;
+  private firstFailure: ScenaError | null = null;
   readonly programs: readonly Program[];
   readonly slots: Slots<Material>;
   readonly reaches: boolean;
   readonly depth: boolean;
+  readonly detail: boolean;
   readonly closed: boolean;
   /** A newer shading has this name, and this one is used until that one has compiled. */
   replaced = false;
@@ -34,19 +36,25 @@ class Look {
     const { name, textures, layers } = shading;
     const layout = layoutOf(kindsOf(shading, "values"), MATERIAL_HEAD);
     const wide = layoutOf(kindsOf(shading, "scene"), 0);
-    for (const { words } of [layout, wide]) if (words * 4 > gpu.block) throw new ScenaError(`The shading ${name} takes ${words * 4} bytes of values, and ${gpu.block} is the most this GPU reads at once.`);
+    for (const { words } of [layout, wide]) if (words * 4 > gpu.block) throw new ScenaError(`The shading ${name} takes ${words * 4} bytes of values, and ${gpu.block} is the most this GPU reads at once.`, { code: "GPU_LIMIT" });
     const text = withoutComments([shading, ...layers].flatMap(({ surface, shade }) => [surface, shade]).concat(shading.outline).join("\n"));
     this.reaches = /\breaches\b/.test(text);
     this.closed = /\bclosed\b/.test(text);
-    this.depth = /\b(?:silhouette|contact_shadow)\b/.test(text);
+    this.detail = /\bdetail_behind\b/.test(text);
+    this.depth = /\b(?:silhouette|contact_shadow|foreground_at)\b/.test(text);
     const samplers = Object.fromEntries(textures.map((one, at) => [one, UNITS.own + at]));
-    this.program = gpu.compile({ name: `The shading ${name}`, vertex: vertexOf(), fragment: fragmentOf(shading), samplers, parts: sourcesOf(shading) });
-    this.line = !colours(shading) ? null : gpu.compile({ name: `The outline of the shading ${name}`, vertex: LINE, fragment: fragmentOf(shading, "outline"), samplers, parts: sourcesOf(shading) });
+    this.program = gpu.compile({ name: `The shading ${name}`, vertex: vertexOf(), fragment: fragmentOf(shading, gpu.samples), samplers, parts: sourcesOf(shading) });
+    try {
+      this.line = !colours(shading) ? null : gpu.compile({ name: `The outline of the shading ${name}`, vertex: LINE, fragment: fragmentOf(shading, gpu.samples, "outline"), samplers, parts: sourcesOf(shading) });
+    } catch (error) {
+      gpu.drop(this.program);
+      throw error;
+    }
     this.programs = this.line ? [this.program, this.line] : [this.program];
     this.slots = new Slots(gpu, layout.words, (material, into, from) => {
       // A material made for another shading, or for the replacement that is still compiling, is read as far as it fits.
       const own = material.shading === name && !this.replaced;
-      if (own) for (const one of Object.keys(material.textures ?? {})) if (!textures.includes(one)) throw new ScenaError(`The shading ${name} declares no texture ${one}.`);
+      if (own) for (const one of Object.keys(material.textures ?? {})) if (!textures.includes(one)) throw new ScenaError(`The shading ${name} declares no texture ${one}.`, { code: "INVALID_SHADING" });
       const [r, g, b] = material.colour ?? [1, 1, 1];
       into.floats.set([r, g, b, material.opacity ?? 1], from);
       write(layout, material.values, into, from, `The shading ${name}`, !own);
@@ -56,7 +64,14 @@ class Look {
 
   /** Whether it can draw, its outline too. Throws if it failed to compile. */
   isReady(): boolean {
-    return areAllReady(this.programs);
+    const error = this.failure();
+    if (error) throw error;
+    return hasCompiled(this);
+  }
+
+  failure(): ScenaError | null {
+    // Surface and outline can fail on different polls. Report the first failure consistently.
+    return this.firstFailure ??= this.program.failed ?? this.line?.failed ?? null;
   }
 
   /** Bind a material's values and textures. Returns which textures exist, as bits of `scena_worn`. */
@@ -140,9 +155,8 @@ export class Surfaces {
 
   /** The error of each shading that failed to compile. */
   *failures(): Iterable<ScenaError> {
-    for (const { programs } of this.looks.values()) {
-      // Only the first, because both programs have the same text.
-      const failed = programs.find((one) => one.failed)?.failed;
+    for (const look of this.looks.values()) {
+      const failed = look.failure();
       if (failed) yield failed;
     }
   }
@@ -153,8 +167,8 @@ export class Surfaces {
   }
 
   /** Which of the other passes `frame` reads; null while a shading it uses is still compiling. */
-  reads({ frame: { draws, show } }: Pick<Stage, "frame">): { reaches: boolean; closed: boolean; depth: boolean } | null {
-    let [reaches, closed, depth] = [false, false, false];
+  reads({ frame: { draws, show } }: Pick<Stage, "frame">): { reaches: boolean; closed: boolean; depth: boolean; detail: boolean } | null {
+    let [reaches, closed, depth, detail] = [false, false, false, false];
     this.stoodIn.clear();
     for (const { material } of draws) {
       const look = this.worn(material.shading);
@@ -162,8 +176,9 @@ export class Surfaces {
       reaches ||= look.reaches;
       closed ||= look.closed;
       depth ||= look.depth;
+      detail ||= look.detail;
     }
-    return show === undefined ? { reaches, closed, depth } : { reaches: false, closed: false, depth: false };
+    return show === undefined ? { reaches, closed, depth, detail } : { reaches: false, closed: false, depth: false, detail: false };
   }
 
   draw({ frame, items }: Stage, textures: Textures): void {
@@ -251,7 +266,7 @@ export class Surfaces {
 
   private look(name: string): Look {
     const look = this.looks.get(name);
-    if (!look) throw new ScenaError(`The viewer has no shading named ${name}: add it with viewer.shading first.`);
+    if (!look) throw new ScenaError(`The viewer has no shading named ${name}: add it with viewer.shading first.`, { code: "INVALID_SHADING" });
     return look;
   }
 }

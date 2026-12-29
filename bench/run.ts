@@ -1,20 +1,37 @@
 import { open } from "../tests/browser.ts";
 
-/**
- * `npm run bench`: three runs on this machine's GPU. The table is from the last, when shaders are cached and the code
- * is warm.
- */
-const { page, said, close } = await open("bench", "measure", true);
-await page.setViewportSize({ width: 1785, height: 1137 });
-const runs = [];
-for (let run = 0; run < 3; run++) runs.push(await page.evaluate(() => window.measure(60)));
-await close();
-for (const line of said) console.warn(line);
+const MAX_MESSAGE = 160;
+const SAMPLES = 60;
+const RUNS = 3;
 
-const { gpu, drawn, open: _, ...rows } = runs[2];
-console.log(`${gpu}, ${drawn.join(" by ")}`);
-console.log(`open       ${runs.map((run) => `${run.open.toFixed(0)} ms`).join(", ")}`);
-for (const [name, row] of Object.entries(rows)) {
-  const told = typeof row === "number" ? `${row.toFixed(1)} ms` : Object.entries(row).map(([part, ms]) => `${part} ${ms.toFixed(2)} ms`).join(", ");
-  console.log(`${name.padEnd(11)}${told}`);
+async function measure() {
+  const { page, said, close } = await open("bench", "measure", true);
+  try {
+    await page.setViewportSize({ width: 1785, height: 1137 });
+    const runs = [];
+    for (let run = 0; run < RUNS; run++) runs.push(await page.evaluate(samples => window.measure(samples), SAMPLES));
+    for (const line of said) {
+      console.warn(JSON.stringify({ level: "warn", source: "scena", code: "BROWSER", message: summary(line) }));
+    }
+    const { gpu, drawn, open: _, startup: __, ...warm } = runs[RUNS - 1];
+    console.log(JSON.stringify({
+      level: "info", source: "scena", code: "BENCHMARK", message: "Frame timings in milliseconds.",
+      gpu, drawn, samples: SAMPLES, open: runs.map(run => run.open), startup: runs.map(run => run.startup), ...warm,
+    }, (_, value) => typeof value === "number" ? Number(value.toFixed(2)) : value));
+  } finally {
+    await close();
+  }
+}
+
+function summary(line: string): string {
+  if (line.startsWith("browserType.launch:")) return "Cannot launch Chromium. Run npx playwright-core install chromium.";
+  return line.trim().split(/[\r\n]/, 1)[0].slice(0, MAX_MESSAGE);
+}
+
+try {
+  await measure();
+} catch (error) {
+  const message = error instanceof Error ? summary(error.message) : "Benchmark failed.";
+  console.error(JSON.stringify({ level: "error", source: "scena", code: "BENCHMARK_FAILED", message }));
+  process.exitCode = 1;
 }

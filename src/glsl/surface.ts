@@ -1,3 +1,4 @@
+import { covered } from "./coverage.ts";
 import { SCREEN } from "./screen.ts";
 import { TRANSFER } from "../colour/transfer.ts";
 import { within, type Kinds, type Shading } from "../contract/shading.ts";
@@ -50,13 +51,26 @@ float reaches(float ndl) {
   vec4 lit = scena_to_shadow * vec4(scena_eye, 1.0);
   vec3 at = lit.xyz * 0.5 + 0.5;
   if (at.z > 1.0 || any(lessThan(at.xy, vec2(0.0))) || any(greaterThan(at.xy, vec2(1.0)))) return 1.0;
+  // Shadow depth units. Increase the offset at grazing angles to suppress self-shadowing.
   float bias = 0.0015 + 0.006 * (1.0 - clamp(ndl, 0.0, 1.0));
-  vec2 texel = 1.2 / vec2(textureSize(scena_shadow, 0));
+  // Pair adjacent taps of a separable 1,2,3,4,3,2,1 filter in the hardware comparison sampler.
+  vec2 size = vec2(textureSize(scena_shadow, 0));
+  vec2 texel = at.xy * size - 0.5;
+  vec2 f = fract(texel);
+  vec2 base = floor(texel) + 0.5;
+  vec2 weight[4] = vec2[4](3.0 - 2.0 * f, 7.0 - 2.0 * f, 5.0 + 2.0 * f, 1.0 + 2.0 * f);
+  vec2 uv[4] = vec2[4]((base - 3.0 + (2.0 - f) / weight[0]) / size,
+                       (base - 1.0 + (4.0 - f) / weight[1]) / size,
+                       (base + 1.0 + (2.0 + f) / weight[2]) / size,
+                       (base + 3.0 + f / weight[3]) / size);
   float sum = 0.0;
-  for (int y = -1; y <= 1; y++) {
-    for (int x = -1; x <= 1; x++) sum += texture(scena_shadow, vec3(at.xy + vec2(float(x), float(y)) * texel, at.z - bias));
+  for (int y = 0; y < 4; y++) {
+    for (int x = 0; x < 4; x++) {
+      float light = texture(scena_shadow, vec3(uv[x].x, uv[y].y, at.z - bias));
+      sum += weight[x].x * weight[y].y * light;
+    }
   }
-  return sum / 9.0;
+  return sum / 256.0; // Each axis sums to 16.
 }
 
 float closed() {
@@ -105,11 +119,10 @@ ${Object.entries(facts).map(([name, kind]) => `  facts.${name} = ${kind}(0);`).j
   ${surface ? "surface(s, l);" : ""}
   vec3 alone = s.colour;
   ${layers.filter((one) => one.surface).map((one) => `${within(one, "surface")}(s, l);`).join("\n  ")}
-  covered = scena_share(covered * clamp(s.opacity, 0.0, 1.0));`;
+  covered *= clamp(s.opacity, 0.0, 1.0);`;
 
 const SURFACE = (shading: Shading) => `
 uniform vec4 scena_tint;
-out vec4 scena_out;
 
 vec3 scena_as_stored() {
   if ((scena_worn & ${WORN.shown}) == 0) return vec3(0.05);
@@ -120,21 +133,20 @@ vec3 scena_as_stored() {
 
 void main() {${BEGIN(shading)}
   if (scena_show > 0) {
-    scena_out = vec4(scena_show == 1 ? mix(alone, scena_tint.rgb, scena_tint.a) : scena_as_stored(), covered);
+    scena_write(scena_show == 1 ? mix(alone, scena_tint.rgb, scena_tint.a) : scena_as_stored(), covered);
     return;
   }
   s.colour = mix(s.colour, scena_tint.rgb, scena_tint.a);
   vec3 lit = shade(s, l);
   ${shading.layers.filter((one) => one.shade).map((one) => `lit = ${within(one, "shade")}(s, l, lit);`).join("\n  ")}
-  scena_out = vec4(lit, covered);
+  scena_write(lit, covered);
 }`;
 
 const OUTLINE = (shading: Shading) => `
 uniform vec4 scena_line;
-out vec4 scena_out;
 
 void main() {${BEGIN(shading)}
-  scena_out = vec4(${shading.outline ? "outline(s, scena_line.rgb)" : "scena_line.rgb"}, covered);
+  scena_write(${shading.outline ? "outline(s, scena_line.rgb)" : "scena_line.rgb"}, covered);
 }`;
 
 function fields(kinds: Kinds): string {
@@ -178,7 +190,7 @@ export function kindsOf(shading: Shading, which: "values" | "scene"): Kinds {
  * The fragment shader of the surface pass, or of the outline, for `shading`: declarations, its functions and its
  * layers', then `main`.
  */
-export function fragmentOf(shading: Shading, pass: "surface" | "outline" = "surface"): string {
+export function fragmentOf(shading: Shading, samples: number, pass: "surface" | "outline" = "surface"): string {
   const { textures, facts } = shading;
   const { own, theirs } = textsOf(shading);
   const [values, scene] = [kindsOf(shading, "values"), kindsOf(shading, "scene")];
@@ -213,5 +225,6 @@ ${own.map(({ text }, at) => `#line 1 ${at + 1}\n${text}\n`).join("")}
 ${own.flatMap(({ text }) => macrosOf(text)).map((name) => `#undef ${name}`).join("\n")}
 ${theirs.map(({ text }, at) => `#line 1 ${own.length + at + 1}\n${text}\n`).join("")}
 #line 1 0
+${covered(samples)}
 ${pass === "surface" ? SURFACE(shading) : OUTLINE(shading)}`;
 }

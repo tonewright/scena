@@ -45,6 +45,24 @@ float silhouette(vec3 normal, float width) {
   return edge / 3.0;
 }
 
+float scena_hit(ivec2 at, vec3 n, float ray_z, float pixel, float thickness) {
+  if (scena_outside(vec2(at))) return 0.0;
+  float depth = texelFetch(scena_shown, at, 0).r;
+  if (depth == 1.0) return 0.0;
+  float z = scena_eye_z(depth);
+  float gap = (z - ray_z) / pixel;
+  if (gap <= 0.35 || gap >= 2.0 * thickness) return 0.0;
+  if (scena_masked) {
+    vec4 mask = texelFetch(scena_occlusion, at, 0);
+    if ((scena_occluded ? mask.g : mask.a) < 0.75) return 0.0;
+  }
+  vec2 ndc = (vec2(at) + 0.5) * 2.0 / scena_size.xy - 1.0;
+  vec3 other = scena_eye_at(ndc, z);
+  float above = dot(n, other - scena_eye) / pixel;
+  float hit = smoothstep(0.35, 0.9, gap) * (1.0 - smoothstep(thickness, 2.0 * thickness, gap));
+  return hit * smoothstep(0.175, 0.625, above);
+}
+
 float contact_shadow(vec3 toward, float reach) {
   if (!scena_has_depth || reach <= 0.0 || dot(toward, toward) < 1e-8) return 0.0;
   vec3 n = scena_normal();
@@ -61,21 +79,16 @@ float contact_shadow(vec3 toward, float reach) {
     vec4 clip = scena_projection * vec4(point, 1.0);
     if (clip.w <= 0.0 || abs(clip.z) > clip.w) break;
     vec2 at = (clip.xy / clip.w * 0.5 + 0.5) * scena_size.xy;
-    if (scena_outside(at)) break;
-    float depth = texelFetch(scena_shown, ivec2(at), 0).r;
-    if (depth == 1.0) continue;
-    float z = scena_eye_z(depth);
-    float gap = (z - point.z) / pixel;
-    if (gap <= 0.35 || gap >= 2.0 * thickness) continue;
-    if (scena_masked) {
-      vec4 mask = texelFetch(scena_occlusion, ivec2(at), 0);
-      if ((scena_occluded ? mask.g : mask.a) < 0.75) continue;
-    }
-    vec2 ndc = (floor(at) + 0.5) * 2.0 / scena_size.xy - 1.0;
-    vec3 other = scena_eye_at(ndc, z);
-    float above = dot(n, other - scena_eye) / pixel;
-    float hit = smoothstep(0.35, 0.9, gap) * (1.0 - smoothstep(thickness, 2.0 * thickness, gap));
-    blocked += hit * smoothstep(0.175, 0.625, above) * (1.0 - smoothstep(0.0, 1.0, t));
+    if (any(lessThanEqual(at, vec2(-0.5))) || any(greaterThanEqual(at, scena_size.xy + 0.5))) break;
+    vec2 sample_at = at - 0.5;
+    ivec2 base = ivec2(floor(sample_at));
+    vec2 f = fract(sample_at);
+    // Compare each depth before filtering so gaps between casters stay open.
+    float a = mix(scena_hit(base, n, point.z, pixel, thickness),
+                  scena_hit(base + ivec2(1, 0), n, point.z, pixel, thickness), f.x);
+    float b = mix(scena_hit(base + ivec2(0, 1), n, point.z, pixel, thickness),
+                  scena_hit(base + ivec2(1), n, point.z, pixel, thickness), f.x);
+    blocked += mix(a, b, f.y) * (1.0 - smoothstep(0.0, 1.0, t));
   }
   return (1.0 - exp2(-blocked)) * smoothstep(0.0, 0.25, incident);
 }`;

@@ -38,6 +38,18 @@ describe("a viewer", { timeout: 60_000 }, () => {
     expect(cached.drawArrays).toBe(again.drawArrays);
   });
 
+  it("filters contact and cast shadows across subpixel steps of the light", async () => {
+    const [contact, cast] = await tried("movingShadows");
+    expect(contact.step).toBeLessThan(8);
+    expect(cast.step).toBeLessThan(32);
+    for (const shadow of [contact, cast]) {
+      expect(shadow.filtered).toBe(true);
+      expect(shadow.moved).toBeGreaterThan(32);
+      expect(shadow.replay).toBe(0);
+    }
+    expect(opened.said).toEqual([]);
+  });
+
   it("keeps non-casters visible to silhouettes and out of contact shadows", async () => {
     const { caster, alias, ghost, rim, rimCaster, mixed, mixedInk, ink, casterAgain } = await tried("screenReads");
     expect(caster[0]).toBeGreaterThan(0);

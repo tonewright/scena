@@ -290,3 +290,34 @@ export async function narrowBloom() {
     viewer.dispose();
   }
 }
+
+export async function movingShadows() {
+  const look = flat("moving", "vec3(contact_shadow(l.key, 28.0), reaches(dot(s.normal, l.key)), 0.0)");
+  const viewer = opened([look]);
+  viewer.mesh("knot", knot(2, 3, 0.32));
+  try {
+    await viewer.ready();
+    const read = async (x: number) => {
+      const light = { ...STUDIO, key: { ...STUDIO.key, to: [x, 0.7, 0.42] as const } };
+      viewer.draw(framed([{ mesh: "knot", material: look.material() }], { light, finish: { tone: false } }));
+      return (await viewer.capture())!.data;
+    };
+    const a = await read(0.35);
+    const nearby = await read(0.3501);
+    const across = await read(-0.35);
+    const again = await read(0.35);
+    return [0, 1].map((channel) => {
+      const peak = (b: typeof a) => {
+        let difference = 0;
+        for (let i = channel; i < a.length; i += 4) difference = Math.max(difference, Math.abs(a[i] - b[i]));
+        return difference;
+      };
+      return {
+        filtered: a.some((v, i) => i % 4 === channel && v > 0 && v < 255),
+        step: peak(nearby), moved: peak(across), replay: peak(again),
+      };
+    });
+  } finally {
+    viewer.dispose();
+  }
+}

@@ -100,6 +100,7 @@ separate entry points, loaded only when imported.
     The normal buffer marks non-casters in alpha. When occlusion runs it carries the mark in a second channel.
     A target with that channel costs one extra byte per pixel and stays allocated until resize or release.
     This keeps visible surfaces in the silhouette without letting them cast contact shadows.
+    Each contact step interpolates four hit weights. Blending raw depths would invent surfaces across gaps.
     The optional soft inner line filters depth and normal changes along four axes before blending. A blur of the
     finished image would soften texture detail and change coverage.
 19. **Exposure and colour balance belong to the frame.** Multiply linear RGB by `2 ** exposure` and the three
@@ -116,3 +117,9 @@ separate entry points, loaded only when imported.
     a quarter of the knee contributes to bloom. Sixteen bilinear samples cover each reduced pixel before blur,
     each with its own threshold test. Zero keeps the original centre sample. *Rejected: thresholding the average,
     which loses narrow highlights. A full-resolution bloom target would add another pass and buffer.*
+22. **The key light rotates the shadow grid along the shortest arc from camera +Z.** This avoids a sudden
+    change of reference axis near overhead lights. At exactly -Z the arc is ambiguous and the grid uses camera
+    right. Light paths close to that direction can still rotate the grid quickly. A frame remains independent
+    of previous views. The 2048-square map resolves narrow casters. Sixteen bilinear depth comparisons apply
+    a seven-texel tent filter per axis. *Rejected: relying on a lower resolution with a wider filter, which
+    softens the penumbra but still lets individual caster texels appear and disappear as the light moves.*

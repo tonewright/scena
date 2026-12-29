@@ -51,12 +51,24 @@ float reaches(float ndl) {
   vec3 at = lit.xyz * 0.5 + 0.5;
   if (at.z > 1.0 || any(lessThan(at.xy, vec2(0.0))) || any(greaterThan(at.xy, vec2(1.0)))) return 1.0;
   float bias = 0.0015 + 0.006 * (1.0 - clamp(ndl, 0.0, 1.0));
-  vec2 texel = 1.2 / vec2(textureSize(scena_shadow, 0));
+  // Pair adjacent taps of a separable 1,2,3,4,3,2,1 filter in the hardware comparison sampler.
+  vec2 size = vec2(textureSize(scena_shadow, 0));
+  vec2 texel = at.xy * size - 0.5;
+  vec2 f = fract(texel);
+  vec2 base = floor(texel) + 0.5;
+  vec2 weight[4] = vec2[4](3.0 - 2.0 * f, 7.0 - 2.0 * f, 5.0 + 2.0 * f, 1.0 + 2.0 * f);
+  vec2 uv[4] = vec2[4]((base - 3.0 + (2.0 - f) / weight[0]) / size,
+                       (base - 1.0 + (4.0 - f) / weight[1]) / size,
+                       (base + 1.0 + (2.0 + f) / weight[2]) / size,
+                       (base + 3.0 + f / weight[3]) / size);
   float sum = 0.0;
-  for (int y = -1; y <= 1; y++) {
-    for (int x = -1; x <= 1; x++) sum += texture(scena_shadow, vec3(at.xy + vec2(float(x), float(y)) * texel, at.z - bias));
+  for (int y = 0; y < 4; y++) {
+    for (int x = 0; x < 4; x++) {
+      float light = texture(scena_shadow, vec3(uv[x].x, uv[y].y, at.z - bias));
+      sum += weight[x].x * weight[y].y * light;
+    }
   }
-  return sum / 9.0;
+  return sum / 256.0;
 }
 
 float closed() {

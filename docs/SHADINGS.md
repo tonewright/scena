@@ -77,7 +77,7 @@ A contact ray can miss thin objects and cannot see hidden geometry. Use it with 
 Set `screen: "foreground"` on the covering material and `screen: "detail"` on the surface to reveal.
 The nearest surface behind the foreground decides whether a detail is present. Ordinary surfaces block
 it. Use `detail_behind` in the covering surface to reduce `s.opacity`. The query returns zero unless
-both roles occur. A positive reach estimates exposure from 24 nearby samples. A separate visible detail
+both roles occur. A positive reach estimates exposure from 24 bilinear samples in three rings. A separate visible detail
 within that radius can contribute. Masks use geometric coverage before shading. Picking stays unchanged.
 A foreground with `shadow: false` can reveal a detail but contributes nothing to `foreground_at`.
 Both queries return zero in inspection views.

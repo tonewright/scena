@@ -76,8 +76,9 @@ void main() {
     if (away > 1e-6) sum += max(dot(n, d / away) - LEAST, 0.0) * (1.0 - smoothstep(reach, reach * 2.0, away));
   }
   float detail = layered != 0 ? texelFetch(details, ivec2(gl_FragCoord.xy), 0).r : 0.0;
-  if (!scena_marked(here.w)) detail *= 0.5;
-  closed = vec4(sum / float(TAPS), here.w, detail, 1.0);
+  // Filtering a shared tag would confuse a partially covered detail with a visible one.
+  bool covered = scena_marked(here.w);
+  closed = vec4(sum / float(TAPS), here.w, covered ? detail : 0.0, covered ? 0.0 : detail);
 }`;
 
 const INK = `${READ}
@@ -241,9 +242,11 @@ export class Relief implements Pass {
     this.release();
     const { gpu } = this;
     const { gl } = gpu;
-    const formats = [gl.RGBA8, gl.DEPTH_COMPONENT24, layers ? gl.RGBA8 : masked ? gl.RG8 : gl.R8];
-    const textures = formats.map(format => picture(gpu, format, width, height, gl.NEAREST));
-    const [normals, depths, closed] = textures;
+    const normals = picture(gpu, gl.RGBA8, width, height, gl.NEAREST);
+    const depths = picture(gpu, gl.DEPTH_COMPONENT24, width, height, gl.NEAREST);
+    const format = layers ? gl.RGBA8 : masked ? gl.RG8 : gl.R8;
+    const closed = picture(gpu, format, width, height, layers ? gl.LINEAR : gl.NEAREST);
+    const textures = [normals, depths, closed];
     const faced = targetOf(gpu, normals, depths);
     if (layers) {
       const details = picture(gpu, gl.R8, width, height, gl.NEAREST);

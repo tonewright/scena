@@ -41,6 +41,14 @@ describe("a viewer", { timeout: 60_000 }, () => {
     expect(opened.said).toEqual([]);
   });
 
+  it("gives a centred strip the same partial exposure on either side", async () => {
+    const { difference, partial, gap } = await tried("coveredDetail");
+    expect(gap).toBeGreaterThan(0);
+    expect(partial).toBeGreaterThan(2);
+    expect(difference).toBeLessThanOrEqual(2);
+    expect(opened.said).toEqual([]);
+  });
+
   it("shows only the nearest detail beneath a visible foreground and reuses its mask", async () => {
     const { base, added, again, swapped, blocked, quiet, closer, away, changed } = await tried("screenLayers");
     expect(base.count).toBe(4);

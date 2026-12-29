@@ -4,6 +4,7 @@ What changed for a program that uses Scena, newest first. Nothing is released ye
 
 ## Unreleased
 
+- Balance partial detail visibility across both edges of a moving foreground.
 - Set `finish.smoothEdges` to soften jagged interior edges without changing silhouette coverage.
 - Reduce flicker in soft inner lines when a crease moves a fraction of a pixel.
 - Mark foreground and detail materials to query local shadows and partially hidden surfaces.

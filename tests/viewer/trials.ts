@@ -415,3 +415,38 @@ export async function edgeFilter() {
     viewer.dispose();
   }
 }
+
+export async function coveredDetail() {
+  const see = flat("exposure", "vec3(detail_behind(0.0), detail_behind(18.0), 0.0)");
+  const viewer = opened([see]);
+  viewer.mesh("detail", sphere(0.86));
+  viewer.mesh("strip", sphere(0.8));
+  try {
+    await viewer.ready();
+    const place = placed([0, 0.38, 0]);
+    place[0] = 0.25;
+    const draws: Frame["draws"] = [
+      { mesh: "detail", material: see.material({ screen: "detail" }) },
+      { mesh: "strip", material: see.material({ screen: "foreground" }), place },
+    ];
+    viewer.draw(framed(draws, { finish: { tone: false } }));
+    const { data, width, height } = (await viewer.capture())!;
+    const start = width * (height / 2);
+    let difference = 0, partial = 0;
+    for (let x = 0; x < width / 2; x++) {
+      const left = 4 * (start + x), right = 4 * (start + width - 1 - x);
+      if (data[left] !== 255 || data[right] !== 255) continue;
+      if (data[left + 1] > 0 && data[left + 1] < 255) partial++;
+      difference = Math.max(difference, Math.abs(data[left + 1] - data[right + 1]));
+    }
+    // Leave only a two-pixel opening on each side, between the first and last rings.
+    const narrow = placed([0, 0, 0]), cover = placed([0, 0.38, 0]);
+    narrow[0] = 0.20;
+    cover[0] = 0.13;
+    viewer.draw(framed([{ ...draws[0], place: narrow }, { ...draws[1], place: cover }], { finish: { tone: false } }));
+    const gap = (await viewer.capture())!.data[4 * (start + width / 2) + 1];
+    return { difference, partial, gap };
+  } finally {
+    viewer.dispose();
+  }
+}

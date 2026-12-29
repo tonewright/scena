@@ -128,6 +128,8 @@ separate entry points, loaded only when imported.
     foreground surfaces last with mask writes off. Only a visible foreground over a marked nearest surface
     qualifies. The occlusion target grows to RGBA8 to carry the result, for four extra bytes per pixel over
     unmasked R8 occlusion including the mask. No material sampler is lost. Changing a role invalidates relief.
+    Store visible and hidden detail in separate channels. A point lookup checks the hidden surface. Bilinear
+    reads of visible coverage in mirrored pairs give the same response on either side of a narrow strip.
     *Rejected: sorting translucent draws by object centre, which fails on intersecting surfaces. A separate
     shaded colour buffer would repeat lighting and add a texture binding.*
 24. **Perspective outlines follow the projected normal in pixel space.** The offset fades as its direction

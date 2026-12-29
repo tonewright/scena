@@ -53,20 +53,31 @@ float silhouette(vec3 normal, float width) {
   return edge / 3.0;
 }
 
+float scena_exposed(vec2 pixel) {
+  if (scena_outside(pixel)) return 0.0;
+  return textureLod(scena_occlusion, pixel / scena_size.xy, 0.0).a;
+}
+
+float scena_quadrants(vec2 d) {
+  vec2 mirror = vec2(-d.x, d.y);
+  vec2 p = gl_FragCoord.xy;
+  return scena_exposed(p + d) + scena_exposed(p - d)
+       + scena_exposed(p + mirror) + scena_exposed(p - mirror);
+}
+
 float detail_behind(float reach) {
   if (!scena_occluded) return 0.0;
   ivec2 at = ivec2(gl_FragCoord.xy);
-  if (texelFetch(scena_occlusion, at, 0).b < 0.75) return 0.0;
+  if (texelFetch(scena_occlusion, at, 0).b < 0.5) return 0.0;
   if (reach <= 0.0) return 1.0;
+  // Match reflections and quarter turns. Stagger the angles so the
+  // three rings sample different directions along a narrow gap.
   float visible = 0.0;
-  for (int i = 0; i < 24; i++) {
-    float turn = float(i) * 2.39996;
-    float radius = (float(i) + 0.5) / 24.0;
-    vec2 delta = vec2(cos(turn), sin(turn)) * radius * reach * scena_size.z;
-    ivec2 near_at = at + ivec2(round(delta));
-    if (scena_outside(vec2(near_at))) continue;
-    float code = texelFetch(scena_occlusion, near_at, 0).b;
-    if (abs(code - 0.5) < 0.1) visible += 1.0 - radius;
+  for (int i = 0; i < 3; i++) {
+    float turn = radians(float[3](22.5, 23.0, 25.0)[i]);
+    float radius = (float(i) + 0.5) / 3.0;
+    vec2 d = vec2(cos(turn), sin(turn)) * radius * reach * scena_size.z;
+    visible += (scena_quadrants(d) + scena_quadrants(d.yx)) * (1.0 - radius);
   }
   return smoothstep(0.0, 5.0, visible);
 }

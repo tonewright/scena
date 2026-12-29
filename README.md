@@ -33,13 +33,15 @@ shape keys and textures to the viewer in one binary payload.
 
 ## Install
 
-Use Node.js 22.18 or later and a bundler such as [Vite](https://vite.dev).
-Download `tonewright-scena-0.1.0.tgz` from [Scena 0.1.0](https://github.com/tonewright/scena/releases/tag/v0.1.0).
-The archive includes ES modules, TypeScript declarations and source maps.
+Use Node.js 22.18 or later, Git and a bundler such as [Vite](https://vite.dev).
+Install the browser package from the Scena 0.1.0 tag on GitHub.
 
 ```sh
-npm install ./tonewright-scena-0.1.0.tgz
+npm install "github:tonewright/scena#v0.1.0"
 ```
+
+npm builds the TypeScript package during installation. If your project disables install scripts,
+use the [prebuilt archive](https://github.com/tonewright/scena/releases/tag/v0.1.0) instead.
 
 The browser needs ES2022, WebGL 2 and `EXT_color_buffer_float`. CI runs the rendering tests in Chromium
 on Windows and Linux. The interface may change before 1.0.

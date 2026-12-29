@@ -8,7 +8,6 @@ const ROOT = fileURLToPath(new URL("..", import.meta.url));
 /** The folders of `src`, each with those it may import from. `docs/DESIGN.md` describes them. */
 const FOLDERS: Readonly<Record<string, readonly string[]>> = {
   math: [],
-  examples: ["math", "contract"],
   contract: ["math"],
   colour: ["math", "contract"],
   camera: ["math", "contract"],

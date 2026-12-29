@@ -43,8 +43,8 @@ that shows models from a game or a tool. It draws parts; it does not know what a
 - **Plain words.** Write short sentences in the present tense, for a reader who has not seen the code. No metaphors, slogans
   or padding. Do not call a model him or her.
 - **Hand-formatted.** Never run `cargo fmt` or a formatter for TypeScript.
-- **No third-party models or textures**, in the repository or in a picture. Generate test data in code, or keep it in
-  `local/`, which Git ignores.
+- Keep third-party models and textures out of Git. Generate test data in code. Keep local assets in the ignored
+  `local/` directory. Approved screenshots of Cadenza Body may illustrate the README.
 - **Few dependencies.** The browser library has none at run time. The commit that adds one says why.
 
 `npm test` checks the imports, file sizes and names of the TypeScript, and that the TypeScript examples in the README and

@@ -31,7 +31,7 @@ code is formatted by hand.
 | A picture | compare the new one in `tests/pictures/told` with the old one in `tests/pictures/kept`. If you meant it, run `npm run bless` |
 | Speed | run `npm run bench` [before and after](docs/BENCHMARKS.md#comparing) |
 | The payload's bytes | update [WIRE](docs/WIRE.md), and run `cargo test` with the environment variable `BLESS` set to `1` to write the test's payload again |
-| The README's picture | run `npm run hero` to draw it |
+| The README's picture | confirm permission to share the screenshot and describe its source in [NOTICES](NOTICES.md) |
 | Something a program would notice | add a line to the [changelog](CHANGELOG.md) |
 | A dependency | `cargo install cargo-deny`, then `cargo deny --locked check licenses advisories sources bans`, and `npm audit` |
 

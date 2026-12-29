@@ -2,9 +2,9 @@
 
 **Status:** built, 2026-12-26. The bytes `scena-wire` writes and `@tonewright/scena/wire` reads, version 1.
 
-A payload carries meshes, shape keys and textures from a program to a web page, in the layout the GPU uses. The page makes
-typed arrays over the received bytes; only names are copied. Keep those bytes until the viewer's `ready()` resolves, because
-large textures are uploaded in parts.
+The Rust writer packs meshes, shape keys and textures into a single buffer. The JavaScript reader
+creates typed views over it and copies only names. Keep the buffer intact until `await viewer.ready()`
+finishes uploading the textures.
 
 All numbers are little-endian. Every array starts at a multiple of 4 bytes, and no two share bytes.
 

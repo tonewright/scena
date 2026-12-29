@@ -27,6 +27,7 @@
   },
   "files": [
     "dist",
+    "CHANGELOG.md",
     "NOTICES.md"
   ],
   "engines": {

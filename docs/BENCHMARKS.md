@@ -88,3 +88,18 @@ mesh and initial textures. `waiting` includes outstanding uploads and compilatio
 For highlight, orbit, pose and reshape, `pageP95` and `gpuP95` report the nearest-rank 95th percentile
 of the same 60 frames as the medians. Compare repeated launches. The four-frame batches in this test
 can queue more work than a viewer that draws once per animation frame.
+
+## 2026-12-29 · Startup and mesh updates
+
+Scena [428fac5](https://github.com/tonewright/scena/commit/428fac57b61cad7f6618c71262bbf149ee5637af),
+Chromium 149, one RTX 4090, the generated model above. Four launches on each system alternated with the
+previous build. Each column gives the median across the four launches, in milliseconds. Pose and reshape
+show the median and p95 of GPU time over 60 frames per launch. Reshape changes a quarter of the vertices.
+
+| System | First open | Reopen | Pose median / p95 | Reshape median / p95 |
+| :--- | ---: | ---: | ---: | ---: |
+| Windows, D3D11 | 332.3 | 108.3 | 0.775 / 2.665 | 1.280 / 1.735 |
+| Ubuntu on WSL2, OpenGL over D3D12 | 584.2 | 101.8 | 0.830 / 3.550 | 1.290 / 4.175 |
+
+Startup includes compilation and upload work. GPU queries can include queue delays and exclude presentation.
+The two systems share hardware. These measurements do not predict frame rates on other GPUs.

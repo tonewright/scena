@@ -1,29 +1,39 @@
 # Changelog
 
-What changed for a program that uses Scena, newest first. Nothing is released yet.
+Changes for programs that use Scena, newest first.
 
 ## Unreleased
 
-- Batch adjacent shape edits and full rows of a pose. Retry a pose after an allocation failure.
-- Reuse the texture upload buffer and keep the upload budget across consecutive `ready()` calls.
+## [0.1.0](https://github.com/tonewright/scena/releases/tag/v0.1.0) · 2026-12-29
 
-- Accumulate ambient occlusion on a fixed grid for stable shadow transitions.
-- Separate multisample coverage from colour writes to reduce variation on repeated hardware draws.
+The first release pairs the WebGL 2 viewer with the optional Rust writer for wire format 1.
 
+### Viewer
+
+- Draw textured meshes with `Viewer`, turn the camera with `controls` and pick parts under the pointer.
+  Add lines, dots or a heat map and capture the result. Unchanged frames leave the GPU idle.
+- Supply each mesh's axes, handedness and winding. Animate up to eight bone weights per vertex and combine shape keys.
+  Adjacent shape edits and complete pose rows share uploads.
+- Upload RGBA and supported block-compressed textures in chunks. Await `viewer.ready()` before reusing the buffers.
+- Inspect one texture by channel and mip level with `FlatViewer` from `@tonewright/scena/flat`.
 - Handle failures by `ScenaError.code`. JSON diagnostics omit stacks and multiline compiler output.
-- Reject invalid pixel budgets, scale, bloom and floor settings. Clean up partial shader allocations.
+  Use `viewer.restored` to rebuild a scene after a lost WebGL context.
 
-- Reduce repeating colour patterns where translucent surfaces overlap at fractional scales with `finish.smoothEdges`.
+### Materials and lighting
 
-- Reduce visible dithering on translucent surfaces at fractional pixel scales with `finish.smoothEdges`.
-- Balance partial detail visibility across both edges of a moving foreground.
-- Set `finish.smoothEdges` to soften jagged interior edges without changing silhouette coverage.
-- Reduce flicker in soft inner lines when a crease moves a fraction of a pixel.
-- Mark foreground and detail materials to query local shadows and partially hidden surfaces.
-- Set `outline.perspective` to ease out strokes where their projected direction vanishes.
+- Start with `plain` or write a [shading](docs/SHADINGS.md) in GLSL. Combine layers on one surface.
+- Use cast shadows, ambient occlusion, silhouettes, contact shadows and filtered inner outlines.
+  Mark foreground and detail materials to query local shadows and partially hidden surfaces.
+- Set exposure and RGB balance before bloom. Choose filmic highlight roll-off, soften the bloom threshold
+  and smooth interior edges with `finish.smoothEdges`. Inspection views keep the source colours.
 
-- Select `tone: "filmic"` for gradual highlight roll-off and set `bloom.knee` to soften the threshold.
-- Set exposure in stops and linear RGB balance on a frame. Both affect bloom and leave inspection views unchanged.
-- Add silhouette and contact shadow queries for shadings and an optional soft inner outline.
-- Contact shadows respect each draw's shadow setting. Moving the key light reuses visible depth and ambient occlusion.
-- First version.
+### Rust and JavaScript
+
+- Write meshes, shape keys and textures with `scena-wire`. Enable `parallel` to copy large arrays on several cores.
+- Read a [payload](docs/WIRE.md) as views into the original buffer with `@tonewright/scena/wire`.
+  Use `load` to add it to a viewer.
+
+### Compatibility
+
+The browser needs ES2022, WebGL 2 and `EXT_color_buffer_float`. Building from source needs Node.js 22.18 or later.
+The Rust writer needs Rust 1.88 or later and a little-endian target. The interface may change before 1.0.

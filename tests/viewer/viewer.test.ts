@@ -19,6 +19,16 @@ async function tried<K extends keyof Trials>(name: K): Promise<Awaited<ReturnTyp
 }
 
 describe("a viewer", { timeout: 60_000 }, () => {
+  it("shows only the nearest detail beneath a visible foreground and reuses its mask", async () => {
+    const { base, added, again, swapped, blocked, quiet, closer, away, changed } = await tried("screenLayers");
+    expect(base.count).toBe(4);
+    expect(added.count).toBe(4);
+    expect(again.count).toBe(2);
+    for (const result of [added, again, swapped, quiet]) expect(result.pixel).toEqual(GREEN);
+    for (const result of [blocked, closer, away, changed]) expect(result.pixel).toEqual([255, 0, 0, 255]);
+    expect(opened.said).toEqual([]);
+  });
+
   it("finds the draw under a point, projects a point and casts a ray", async () => {
     const { answers, sides, off, box, none } = await tried("picks");
     expect(answers).toEqual([7, 70000, null]);

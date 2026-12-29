@@ -1,3 +1,11 @@
+/** Alpha in the relief buffer carries both tags through 8-bit storage. */
+export const TAGS = `
+const float scena_front = 0.875;
+const float scena_quiet_front = 0.6875;
+bool scena_marked(float tag) {
+  return abs(tag - scena_front) < 0.02 || abs(tag - scena_quiet_front) < 0.02;
+}`;
+
 /** Depth of a perspective projection, in signed eye coordinates. */
 export const EYE_Z = `
 float scena_eye_z(float depth) {
@@ -9,7 +17,7 @@ vec3 scena_eye_at(vec2 ndc, float z) {
 }`;
 
 /** Depth queries for a lit surface. Texture inspection uses the same unit in an unlit frame. */
-export const SCREEN = `${EYE_Z}
+export const SCREEN = `${EYE_Z}${TAGS}
 bool scena_outside(vec2 at) {
   return any(lessThan(at, vec2(0.0))) || any(greaterThanEqual(at, scena_size.xy));
 }
@@ -43,6 +51,43 @@ float silhouette(vec3 normal, float width) {
     edge += mix(a, b, f.y);
   }
   return edge / 3.0;
+}
+
+float detail_behind(float reach) {
+  if (!scena_occluded) return 0.0;
+  ivec2 at = ivec2(gl_FragCoord.xy);
+  if (texelFetch(scena_occlusion, at, 0).b < 0.75) return 0.0;
+  if (reach <= 0.0) return 1.0;
+  float visible = 0.0;
+  for (int i = 0; i < 24; i++) {
+    float turn = float(i) * 2.39996;
+    float radius = (float(i) + 0.5) / 24.0;
+    vec2 delta = vec2(cos(turn), sin(turn)) * radius * reach * scena_size.z;
+    ivec2 near_at = at + ivec2(round(delta));
+    if (scena_outside(vec2(near_at))) continue;
+    float code = texelFetch(scena_occlusion, near_at, 0).b;
+    if (abs(code - 0.5) < 0.1) visible += 1.0 - radius;
+  }
+  return smoothstep(0.0, 5.0, visible);
+}
+
+float scena_foreground(ivec2 at) {
+  if (scena_outside(vec2(at))) return 0.0;
+  vec4 mask = texelFetch(scena_occlusion, at, 0);
+  float tag = scena_occluded ? mask.g : mask.a;
+  if (abs(tag - scena_front) > 0.02) return 0.0;
+  float z = scena_eye_z(texelFetch(scena_shown, at, 0).r);
+  return smoothstep(0.5, 2.0, (z - scena_eye.z) / (scena_pixel() * scena_size.z));
+}
+
+float foreground_at(vec2 offset) {
+  if (!scena_masked || !scena_has_depth) return 0.0;
+  vec2 p = gl_FragCoord.xy - 0.5 + offset * scena_size.z;
+  ivec2 at = ivec2(floor(p));
+  vec2 f = fract(p);
+  float a = mix(scena_foreground(at), scena_foreground(at + ivec2(1, 0)), f.x);
+  float b = mix(scena_foreground(at + ivec2(0, 1)), scena_foreground(at + ivec2(1)), f.x);
+  return mix(a, b, f.y);
 }
 
 float scena_hit(ivec2 at, vec3 n, float ray_z, float pixel, float thickness) {

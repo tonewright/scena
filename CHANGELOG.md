@@ -4,6 +4,9 @@ What changed for a program that uses Scena, newest first. Nothing is released ye
 
 ## Unreleased
 
+- Mark foreground and detail materials to query local shadows and partially hidden surfaces.
+- Set `outline.perspective` to ease out strokes where their projected direction vanishes.
+
 - Select `tone: "filmic"` for gradual highlight roll-off and set `bloom.knee` to soften the threshold.
 - Set exposure in stops and linear RGB balance on a frame. Both affect bloom and leave inspection views unchanged.
 - Add silhouette and contact shadow queries for shadings and an optional soft inner outline.

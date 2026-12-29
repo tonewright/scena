@@ -32,6 +32,8 @@ export type Material = {
   readonly cutoff?: number;
   /** A mask texture: its red channel is 1 where the part exists. Usually added with `keep`. */
   readonly cut?: string;
+  /** A foreground surface or a detail to detect behind it. Ordinary surfaces block hidden details. */
+  readonly screen?: "foreground" | "detail";
   /** Opacity, 1 by default. */
   readonly opacity?: number;
   /** The names of the textures for the shading's samplers. */
@@ -134,7 +136,7 @@ function checkTextureNames(textures: readonly string[], refuse: (message: string
   for (const one of textures) if (TAKEN.has(one)) refuse(`names a texture ${one}, which is a reserved name`);
 }
 
-const TAKEN = new Set(["material", "scene", "facts", "surface", "shade", "outline", "reaches", "closed", "silhouette", "contact_shadow", "mapped", "to_eye", "to_eye_direction", "srgb_to_linear", "linear_to_srgb"]);
+const TAKEN = new Set(["material", "scene", "facts", "surface", "shade", "outline", "reaches", "closed", "silhouette", "contact_shadow", "foreground_at", "detail_behind", "mapped", "to_eye", "to_eye_direction", "srgb_to_linear", "linear_to_srgb"]);
 const KIND = /^(float|int|i?vec[234]|mat4)(\[[1-9]\d*\])?$/;
 
 /** Make a shading. Throws a `ScenaError` for an invalid name or type, or too many textures. */

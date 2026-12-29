@@ -321,3 +321,31 @@ export async function movingShadows() {
     viewer.dispose();
   }
 }
+
+export async function screenLayers() {
+  const see = flat("see", "detail_behind(0.0) > 0.5 ? vec3(0,1,detail_behind(4.0)) : vec3(1,0,0)");
+  const depth = flat("depth", "vec3(foreground_at(vec2(0)))");
+  const viewer = opened([see, depth]);
+  try {
+    await viewer.ready();
+    const front = { mesh: "left", place: placed([0, 0.35, 0]), material: see.material({ screen: "foreground" }) };
+    const back = { mesh: "left", material: see.material({ screen: "detail" }) };
+    const block = { mesh: "left", place: placed([0, 0.17, 0]), material: see.material() };
+    const draw = async (draws: Frame["draws"]) => {
+      const counts = counted(viewer, () => viewer.draw(framed(draws, { finish: { tone: false } })));
+      return { pixel: await middle(viewer), count: counts.drawElements };
+    };
+    const base = await draw([front, back].map(item => ({ ...item, material: depth.material({ screen: item.material.screen }) })));
+    const added = await draw([front, back]);
+    const again = await draw([front, back]);
+    const swapped = await draw([back, front]);
+    const blocked = await draw([front, block, back]);
+    const quiet = await draw([{ ...front, shadow: false }, back]);
+    const closer = await draw([front, { ...back, place: placed([0, 0.6, 0]) }]);
+    const away = await draw([{ ...front, mesh: "right" }, back]);
+    const changed = await draw([front, { ...back, material: see.material() }]);
+    return { base, added, again, swapped, blocked, quiet, closer, away, changed };
+  } finally {
+    viewer.dispose();
+  }
+}

@@ -113,6 +113,30 @@ vec3 shade(Surface s, Light l) {
     return { ...seen(viewer, size, ["knot"]), draws: [{ mesh: "knot", material: relief.material({}) }] };
   },
 
+  "foreground detail": (viewer, size) => {
+    const cover = shading({
+      name: "cover",
+      surface: "void surface(inout Surface s, Light l) { s.opacity *= 1.0 - 0.8 * detail_behind(18.0); }",
+      shade: "vec3 shade(Surface s, Light l) { return s.colour * (0.25 + 0.75 * abs(s.normal.z)); }",
+    });
+    const under = shading({
+      name: "under",
+      shade: "vec3 shade(Surface s, Light l) { return s.colour * (1.0 - 0.7 * foreground_at(vec2(8, 8))); }",
+    });
+    viewer.shading(cover);
+    viewer.shading(under);
+    viewer.mesh("knot", knot(2, 3, 0.23));
+    viewer.mesh("card", square(3.4, [0, -1.1, 0], true));
+    return {
+      ...facing(viewer.box("knot", "card")!, size),
+      draws: [
+        { mesh: "card", material: under.material({ screen: "detail", colour: paper }) },
+        { mesh: "knot", material: cover.material({ screen: "foreground", colour: teal }) },
+      ],
+      outline: { ...line, perspective: true, inside: false },
+    };
+  },
+
   "soft lines": (viewer, size) => {
     viewer.mesh("knot", knot(2, 3, 0.32));
     return {

@@ -4,24 +4,29 @@ import type { Program } from "../gpu/program.ts";
 import { picture, targetOf } from "../gpu/target.ts";
 import type { Textures } from "../gpu/textures.ts";
 import { COVERAGE, HEAD, NORMAL, VIEW, WORN, vertexOf } from "../glsl/chunks.ts";
-import { EYE_Z } from "../glsl/screen.ts";
+import { EYE_Z, TAGS } from "../glsl/screen.ts";
 import { UNITS } from "../glsl/units.ts";
 import type { Pass } from "./pass.ts";
-import { drawEach, type Stage } from "./stage.ts";
+import { drawEach, type Item, type Stage } from "./stage.ts";
 
-const FACING = `${HEAD}
+const FACING = `${HEAD}${TAGS}
 in vec3 scena_eye;
 in vec3 scena_facing;
 in vec2 scena_uv;
 ${COVERAGE}
 ${NORMAL}
-out vec4 faced;
+layout(location = 0) out vec4 faced;
+layout(location = 1) out float marked;
 
 void main() {
   vec3 normal = scena_normal();
   if (scena_covered(scena_uv) < 0.5) discard;
   // Keep the non-caster marker clear of the coverage and caster cutoffs after RGBA8 quantisation.
-  faced = vec4(normal * 0.5 + 0.5, (scena_worn & ${WORN.nonCaster}) != 0 ? 0.625 : 1.0);
+  bool front = (scena_worn & ${WORN.foreground}) != 0;
+  bool casts = (scena_worn & ${WORN.nonCaster}) == 0;
+  float tag = casts ? (front ? scena_front : 1.0) : (front ? scena_quiet_front : 0.625);
+  faced = vec4(normal * 0.5 + 0.5, tag);
+  marked = (scena_worn & ${WORN.detail}) != 0 ? 1.0 : 0.0;
 }`;
 
 const READ = `${HEAD}${VIEW}${EYE_Z}
@@ -42,7 +47,9 @@ vec4 facing(vec2 at) {
   return vec4(n.xyz * 2.0 - 1.0, n.w);
 }`;
 
-const CLOSED = `${READ}
+const CLOSED = `${READ}${TAGS}
+uniform sampler2D details;
+uniform int layered;
 out vec4 closed;
 
 const int TAPS = 12;
@@ -68,7 +75,9 @@ void main() {
     float away = length(d);
     if (away > 1e-6) sum += max(dot(n, d / away) - LEAST, 0.0) * (1.0 - smoothstep(reach, reach * 2.0, away));
   }
-  closed = vec4(sum / float(TAPS), here.w, 0.0, 1.0);
+  float detail = layered != 0 ? texelFetch(details, ivec2(gl_FragCoord.xy), 0).r : 0.0;
+  if (!scena_marked(here.w)) detail *= 0.5;
+  closed = vec4(sum / float(TAPS), here.w, detail, 1.0);
 }`;
 
 const INK = `${READ}
@@ -114,7 +123,7 @@ void main() {
   ink = vec4(line.rgb * much, much);
 }`;
 
-const READS = { normals: UNITS.own, depths: UNITS.own + 1, closed: UNITS.occlusion };
+const READS = { normals: UNITS.own, depths: UNITS.own + 1, details: UNITS.own + 2, closed: UNITS.occlusion };
 
 type Buffers = { masked: boolean; width: number; height: number; textures: WebGLTexture[]; faced: WebGLFramebuffer; shut: WebGLFramebuffer };
 
@@ -134,15 +143,23 @@ export class Relief implements Pass {
   }
 
   /** Draw normals and depth for screen queries and occlusion. */
-  draw(stage: Stage, textures: Textures, masked: boolean): void {
+  draw(stage: Stage, textures: Textures, masked: boolean, layers: boolean): void {
     const { gpu } = this;
     const { gl } = gpu;
     const { width, height } = stage;
-    const { faced } = this.sized(width, height, masked);
+    const { faced } = this.sized(width, height, masked, layers);
     gpu.onto(faced, width, height);
+    if (layers) gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    drawEach(gpu, textures, this.faces, stage.items, ({ draw }) => draw.shadow === false ? WORN.nonCaster : 0);
+    const flags = ({ draw }: Item) => (draw.shadow === false ? WORN.nonCaster : 0)
+      | (draw.material.screen === "foreground" ? WORN.foreground : draw.material.screen === "detail" ? WORN.detail : 0);
+    if (!layers) return drawEach(gpu, textures, this.faces, stage.items, flags);
+    const back: Item[] = [], front: Item[] = [];
+    for (const item of stage.items) (item.draw.material.screen === "foreground" ? front : back).push(item);
+    drawEach(gpu, textures, this.faces, back, flags);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+    drawEach(gpu, textures, this.faces, front, flags);
   }
 
   /** Compute occlusion once the normals and depth are ready. */
@@ -152,6 +169,10 @@ export class Relief implements Pass {
     const { shut, width, height } = this.buffers;
     gpu.onto(shut, width, height);
     this.bind();
+    const details = this.buffers.textures[3];
+    gpu.bind(READS.details, details ?? this.buffers.textures[0]);
+    gpu.use(this.closes);
+    this.closes.int("layered", details ? 1 : 0);
     gpu.cover(this.closes);
   }
 
@@ -196,12 +217,22 @@ export class Relief implements Pass {
     this.gpu.bind(READS.closed, this.buffers.textures[2]);
   }
 
-  private sized(width: number, height: number, masked: boolean): Buffers {
-    if (this.buffers?.width === width && this.buffers.height === height && (!masked || this.buffers.masked)) return this.buffers;
+  private sized(width: number, height: number, masked: boolean, layers: boolean): Buffers {
+    if (this.buffers?.width === width && this.buffers.height === height && (!masked || this.buffers.masked) && layers === (this.buffers.textures.length === 4)) return this.buffers;
     this.release();
     const { gpu } = this;
     const { gl } = gpu;
-    const [normals, depths, closed] = [gl.RGBA8, gl.DEPTH_COMPONENT24, masked ? gl.RG8 : gl.R8].map((format) => picture(gpu, format, width, height, gl.NEAREST));
-    return (this.buffers = { masked, width, height, textures: [normals, depths, closed], faced: targetOf(gpu, normals, depths), shut: targetOf(gpu, closed) });
+    const formats = [gl.RGBA8, gl.DEPTH_COMPONENT24, layers ? gl.RGBA8 : masked ? gl.RG8 : gl.R8];
+    const textures = formats.map(format => picture(gpu, format, width, height, gl.NEAREST));
+    const [normals, depths, closed] = textures;
+    const faced = targetOf(gpu, normals, depths);
+    if (layers) {
+      const details = picture(gpu, gl.R8, width, height, gl.NEAREST);
+      textures.push(details);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, faced);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, details, 0);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    }
+    return (this.buffers = { masked, width, height, textures, faced, shut: targetOf(gpu, closed) });
   }
 }

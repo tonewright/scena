@@ -24,6 +24,7 @@ class Look {
   readonly slots: Slots<Material>;
   readonly reaches: boolean;
   readonly depth: boolean;
+  readonly detail: boolean;
   readonly closed: boolean;
   /** A newer shading has this name, and this one is used until that one has compiled. */
   replaced = false;
@@ -38,7 +39,8 @@ class Look {
     const text = withoutComments([shading, ...layers].flatMap(({ surface, shade }) => [surface, shade]).concat(shading.outline).join("\n"));
     this.reaches = /\breaches\b/.test(text);
     this.closed = /\bclosed\b/.test(text);
-    this.depth = /\b(?:silhouette|contact_shadow)\b/.test(text);
+    this.detail = /\bdetail_behind\b/.test(text);
+    this.depth = /\b(?:silhouette|contact_shadow|foreground_at)\b/.test(text);
     const samplers = Object.fromEntries(textures.map((one, at) => [one, UNITS.own + at]));
     this.program = gpu.compile({ name: `The shading ${name}`, vertex: vertexOf(), fragment: fragmentOf(shading), samplers, parts: sourcesOf(shading) });
     this.line = !colours(shading) ? null : gpu.compile({ name: `The outline of the shading ${name}`, vertex: LINE, fragment: fragmentOf(shading, "outline"), samplers, parts: sourcesOf(shading) });
@@ -153,8 +155,8 @@ export class Surfaces {
   }
 
   /** Which of the other passes `frame` reads; null while a shading it uses is still compiling. */
-  reads({ frame: { draws, show } }: Pick<Stage, "frame">): { reaches: boolean; closed: boolean; depth: boolean } | null {
-    let [reaches, closed, depth] = [false, false, false];
+  reads({ frame: { draws, show } }: Pick<Stage, "frame">): { reaches: boolean; closed: boolean; depth: boolean; detail: boolean } | null {
+    let [reaches, closed, depth, detail] = [false, false, false, false];
     this.stoodIn.clear();
     for (const { material } of draws) {
       const look = this.worn(material.shading);
@@ -162,8 +164,9 @@ export class Surfaces {
       reaches ||= look.reaches;
       closed ||= look.closed;
       depth ||= look.depth;
+      detail ||= look.detail;
     }
-    return show === undefined ? { reaches, closed, depth } : { reaches: false, closed: false, depth: false };
+    return show === undefined ? { reaches, closed, depth, detail } : { reaches: false, closed: false, depth: false, detail: false };
   }
 
   draw({ frame, items }: Stage, textures: Textures): void {

@@ -73,6 +73,8 @@ export type Outline = {
   readonly width: number;
   /** A vertex colour channel that scales the width. */
   readonly taper?: Channel;
+  /** Follow the perspective projection of the normal and ease out where its direction vanishes. */
+  readonly perspective?: boolean;
   /** Draw inner folds and creases. True by default. Use "soft" for a filtered, lighter stroke. */
   readonly inside?: boolean | "soft";
 };

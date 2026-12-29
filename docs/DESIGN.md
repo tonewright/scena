@@ -123,3 +123,13 @@ separate entry points, loaded only when imported.
     of previous views. The 2048-square map resolves narrow casters. Sixteen bilinear depth comparisons apply
     a seven-texel tent filter per axis. *Rejected: relying on a lower resolution with a wider filter, which
     softens the penumbra but still lets individual caster texels appear and disappear as the light moves.*
+23. **Two optional screen roles share the relief pass.** When a shading requests hidden details and both
+    roles occur, draw ordinary and detail surfaces into the usual depth and normals plus an R8 mask. Draw
+    foreground surfaces last with mask writes off. Only a visible foreground over a marked nearest surface
+    qualifies. The occlusion target grows to RGBA8 to carry the result, for four extra bytes per pixel over
+    unmasked R8 occlusion including the mask. No material sampler is lost. Changing a role invalidates relief.
+    *Rejected: sorting translucent draws by object centre, which fails on intersecting surfaces. A separate
+    shaded colour buffer would repeat lighting and add a texture binding.*
+24. **Perspective outlines follow the projected normal in pixel space.** The offset fades as its direction
+    becomes undefined. Existing outlines keep their original projection. *Rejected: a blur after the surface
+    pass, which also changes texture detail and leaves the direction unstable.*

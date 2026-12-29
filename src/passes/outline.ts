@@ -37,11 +37,12 @@ export class Outlines implements Pass {
     const { outline } = frame;
     if (!outline) return;
     const set = (program: Program, { draw }: Item) => {
-      const { colour: [r, g, b], width: thick, taper = -1 } = { ...outline, ...(draw.outline || {}) };
+      const { colour: [r, g, b], width: thick, taper = -1, perspective } = { ...outline, ...(draw.outline || {}) };
       const wide = Math.max(thick * scale, HAIRLINE) * 2;
       program.vec4("scena_line", [r, g, b, draw.material.opacity ?? 1]);
       program.vec2("scena_wide", wide / width, wide / height);
       program.int("scena_taper", taper);
+      program.int("scena_perspective", perspective ? 1 : 0);
     };
     const plain = surfaces.outline(items.filter(({ draw }) => draw.outline !== false), textures, set);
     drawEach(this.gpu, textures, this.program, plain, (item) => {

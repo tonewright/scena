@@ -349,3 +349,32 @@ export async function screenLayers() {
     viewer.dispose();
   }
 }
+
+export async function movingLines() {
+  const paper = flat("paper", "vec3(1.0)");
+  const viewer = opened([paper]);
+  viewer.mesh("knot", knot(2, 3, 0.32));
+  try {
+    await viewer.ready();
+    const read = async (x: number) => {
+      viewer.draw(framed([{ mesh: "knot", material: paper.material(), outline: false, place: placed([x, 0, 0]) }], {
+        outline: { width: 1, colour: [0, 0, 0], inside: "soft", perspective: true }, finish: { tone: false },
+      }));
+      return (await viewer.capture())!.data;
+    };
+    const first = await read(0);
+    const step = await read(0.004);
+    const replay = await read(0);
+    let peak = 0, changes = 0;
+    for (let i = 0; i < first.length; i += 4) {
+      // Compare fully covered pixels without an outer shell.
+      if (first[i + 3] !== 255 || step[i + 3] !== 255) continue;
+      const gap = Math.abs(first[i] - step[i]);
+      peak = Math.max(peak, gap);
+      if (gap > 4) changes++;
+    }
+    return { peak, changes, replay: first.every((v, i) => replay[i] === v) };
+  } finally {
+    viewer.dispose();
+  }
+}

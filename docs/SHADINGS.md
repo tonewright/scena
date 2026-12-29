@@ -85,7 +85,7 @@ Both queries return zero in inspection views.
 Set `outline.perspective` to follow the projected normal near the edges of the view. The stroke fades
 when the normal points at the camera and its projected direction would flip.
 
-Use `outline.inside: "soft"` for lighter inner strokes sampled across four axes. The default keeps the sharp crease
+Use `outline.inside: "soft"` for lighter inner strokes that ease across neighbouring pixels as a fold moves. The default keeps the sharp crease
 test. The outer line uses the mesh normals in both cases.
 
 ## Layers

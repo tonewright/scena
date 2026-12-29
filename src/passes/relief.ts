@@ -88,14 +88,35 @@ out vec4 ink;
 const float BREAK = 0.012;
 const float FOLD = 0.35;
 
-float stroke(vec2 delta, vec3 n, float z) {
-  vec4 a = facing(uv - delta), b = facing(uv + delta);
-  if (min(a.w, b.w) < 0.5) return 0.0;
-  float bend = 2.0 - dot(n, normalize(a.xyz)) - dot(n, normalize(b.xyz));
-  float curve = abs(far(uv - delta) + far(uv + delta) - 2.0 * z);
-  float span = length(delta * 2.0 / vec2(scena_projection[0].x, scena_projection[1].y));
-  float gap = smoothstep(2.5, 9.0, curve / (-z * span));
+// Compare in eye space before filtering. Averaging depth would invent a surface across a gap.
+vec4 sample_at(vec2 at) {
+  vec4 n = facing(at);
+  if (n.w < 0.5) return vec4(0.0);
+  return vec4(normalize(n.xyz), far(at));
+}
+
+float crease(vec4 a, vec4 mid, vec4 b, float span) {
+  if (max(max(a.w, b.w), mid.w) >= 0.0) return 0.0;
+  float bend = 2.0 - dot(mid.xyz, a.xyz + b.xyz);
+  float curve = abs(a.w + b.w - 2.0 * mid.w);
+  float gap = smoothstep(2.5, 9.0, curve / (-mid.w * span));
   return max(gap, smoothstep(0.22, 0.9, bend));
+}
+
+float stroke(vec4 mid, vec2 dx, vec2 dy) {
+  vec2 span = 2.0 * vec2(dx.x, dy.y) / vec2(scena_projection[0].x, scena_projection[1].y);
+  vec4 l = sample_at(uv - dx), r = sample_at(uv + dx);
+  vec4 b = sample_at(uv - dy), t = sample_at(uv + dy);
+  vec4 lb = sample_at(uv - dx - dy), rb = sample_at(uv + dx - dy);
+  vec4 lt = sample_at(uv - dx + dy), rt = sample_at(uv + dx + dy);
+  float centre = crease(l, mid, r, span.x) + crease(b, mid, t, span.y);
+  float across = crease(lb, b, rb, span.x) + crease(lt, t, rt, span.x)
+               + crease(sample_at(uv - 2.0 * dx), l, mid, span.x)
+               + crease(mid, r, sample_at(uv + 2.0 * dx), span.x);
+  float along = crease(lb, l, lt, span.y) + crease(rb, r, rt, span.y)
+              + crease(sample_at(uv - 2.0 * dy), b, mid, span.y)
+              + crease(mid, t, sample_at(uv + 2.0 * dy), span.y);
+  return min(0.46, 0.12 * centre + 0.042 * (across + along));
 }
 
 void main() {
@@ -105,9 +126,7 @@ void main() {
   float z = far(uv);
   vec2 dx = vec2(1.0 / scena_size.x, 0.0), dy = vec2(0.0, 1.0 / scena_size.y);
   if (line.a < 0.5) {
-    float axes = stroke(dx, n, z) + stroke(dy, n, z);
-    float diagonals = stroke(dx + dy, n, z) + stroke(dx - dy, n, z);
-    float edge = min(0.55, axes * 0.20 + diagonals * 0.12);
+    float edge = stroke(vec4(n, z), dx, dy);
     float much = min(1.0, texture(closed, uv).r * 0.35 + edge);
     ink = vec4(line.rgb * much, much);
     return;

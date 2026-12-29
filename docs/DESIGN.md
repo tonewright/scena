@@ -101,8 +101,8 @@ separate entry points, loaded only when imported.
     A target with that channel costs one extra byte per pixel and stays allocated until resize or release.
     This keeps visible surfaces in the silhouette without letting them cast contact shadows.
     Each contact step interpolates four hit weights. Blending raw depths would invent surfaces across gaps.
-    The optional soft inner line filters depth and normal changes along four axes before blending. A blur of the
-    finished image would soften texture detail and change coverage.
+    Soft inner lines average crease strengths at the pixel and its four neighbours. Testing depth and normals
+    before averaging keeps gaps intact. Blurring the finished image would soften texture detail and change coverage.
 19. **Exposure and colour balance belong to the frame.** Multiply linear RGB by `2 ** exposure` and the three
     `balance` factors before the bloom threshold and the tone curve. The blur stores scene values so bright exposures
     stay within the buffer's range. The last pass applies the multiplier once to the combined light, including

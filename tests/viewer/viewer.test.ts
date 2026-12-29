@@ -19,6 +19,14 @@ async function tried<K extends keyof Trials>(name: K): Promise<Awaited<ReturnTyp
 }
 
 describe("a viewer", { timeout: 60_000 }, () => {
+  it("limits inner stroke jumps during a small translation", async () => {
+    const { peak, changes, replay } = await tried("movingLines");
+    expect(changes).toBeGreaterThan(0);
+    expect(peak).toBeLessThan(40);
+    expect(replay).toBe(true);
+    expect(opened.said).toEqual([]);
+  });
+
   it("shows only the nearest detail beneath a visible foreground and reuses its mask", async () => {
     const { base, added, again, swapped, blocked, quiet, closer, away, changed } = await tried("screenLayers");
     expect(base.count).toBe(4);

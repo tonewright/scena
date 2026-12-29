@@ -4,6 +4,8 @@ What changed for a program that uses Scena, newest first. Nothing is released ye
 
 ## Unreleased
 
+- Reduce repeating colour patterns where translucent surfaces overlap at fractional scales with `finish.smoothEdges`.
+
 - Reduce visible dithering on translucent surfaces at fractional pixel scales with `finish.smoothEdges`.
 - Balance partial detail visibility across both edges of a moving foreground.
 - Set `finish.smoothEdges` to soften jagged interior edges without changing silhouette coverage.

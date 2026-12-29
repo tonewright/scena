@@ -141,6 +141,8 @@ separate entry points, loaded only when imported.
     a bright point cannot bleach its neighbours. At fractional scales, partial coverage can show the 2 by 2 dither
     pattern when the canvas resamples it. For nonempty pixels, take four additional bilinear samples to compare
     overlapping periods. Rescale premultiplied colour and alpha together only where their means agree.
-    Skip sparse areas, where some phases would be empty. Inspection views bypass both filters. Smoothing
-    can soften texture detail and isolated highlights, so it defaults to off. *Rejected: accumulating previous frames, which
+    Skip sparse areas, where some phases would be empty. Over another layer the pattern may appear
+    in colour alone. For a small colour difference, check for repetition two pixels away in four
+    directions before blending. This can soften repeating texture detail at the same frequency.
+    Inspection views bypass both filters. Smoothing defaults to off. *Rejected: accumulating previous frames, which
     needs motion information and can leave trails when the caller edits the model.*

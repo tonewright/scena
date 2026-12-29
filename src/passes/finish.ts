@@ -131,22 +131,48 @@ vec3 smooth_steps(vec3 centre, vec3 spill) {
   return mix(centre, mean, 0.40 * amount);
 }
 
+vec3 phase_error(vec3 centre, vec2 offset) {
+  vec3 a = textureLod(picture, uv + offset, 0.0).rgb;
+  vec3 b = textureLod(picture, uv - offset, 0.0).rgb;
+  return max(abs(a - centre), abs(b - centre));
+}
+
 // At fractional scales the canvas resamples the four coverage phases
 // unevenly. Each half-texel offset averages one period. Require all
 // four periods to agree before changing coverage, preserving edges.
 vec4 resolve_coverage(vec4 c) {
   vec2 step_uv = 0.5 / vec2(textureSize(picture, 0));
   vec2 other = vec2(step_uv.x, -step_uv.y);
-  vec4 a = vec4(textureLod(picture, uv + step_uv, 0.0).a, textureLod(picture, uv - step_uv, 0.0).a,
-                textureLod(picture, uv + other, 0.0).a, textureLod(picture, uv - other, 0.0).a);
-  float span = max(max(a.x, a.y), max(a.z, a.w)) - min(min(a.x, a.y), min(a.z, a.w));
-  float mean = 1.0 - dot(a, vec4(0.25));
+  vec4 a = textureLod(picture, uv + step_uv, 0.0);
+  vec4 b = textureLod(picture, uv - step_uv, 0.0);
+  vec4 d = textureLod(picture, uv + other, 0.0);
+  vec4 e = textureLod(picture, uv - other, 0.0);
+  vec4 spread = max(max(a, b), max(d, e)) - min(min(a, b), min(d, e));
+  vec4 period = (a + b + d + e) * 0.25;
+  float span = spread.a;
+  float mean = 1.0 - period.a;
   float weight = 1.0 - smoothstep(0.001, 0.0625, span);
   // An empty phase has no colour to rescale. Leave sparse periods and
   // isolated silhouette samples alone. A full phase can still contribute.
   weight *= smoothstep(0.20, 0.25, mean);
   weight *= 1.0 - smoothstep(0.19, 0.25, abs(c.a - mean));
-  return c * (mix(c.a, mean, weight) / c.a);
+  vec4 resolved = c * (mix(c.a, mean, weight) / c.a);
+
+  // Over a second layer the phases can differ in colour alone. Accept
+  // a low-contrast residual only when it repeats one period away along
+  // both axes. A single line or glint lacks that continuation.
+  vec3 delta = abs(resolved.rgb - period.rgb);
+  float amplitude = max(max(delta.r, delta.g), delta.b);
+  if (weight == 0.0 || amplitude < 0.001 || amplitude > 0.12) return resolved;
+  vec2 step2 = step_uv * 4.0;
+  vec3 across = phase_error(c.rgb, vec2(step2.x, 0.0));
+  vec3 along = phase_error(c.rgb, vec2(0.0, step2.y));
+  vec3 error = max(spread.rgb, max(across, along));
+  float variation = max(max(error.r, error.g), error.b);
+  float repeat = 1.0 - smoothstep(0.15, 0.90, variation / amplitude);
+  repeat *= 1.0 - smoothstep(0.06, 0.12, amplitude);
+  resolved.rgb = mix(resolved.rgb, period.rgb * (resolved.a / mean), weight * repeat);
+  return resolved;
 }
 
 void main() {

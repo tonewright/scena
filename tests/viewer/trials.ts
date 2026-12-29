@@ -1,4 +1,4 @@
-import { css, layer, layered, orbit, plain, shading, STUDIO, type Frame } from "../../src/index.ts";
+import { css, layer, layered, orbit, plain, shading, STUDIO, toLinear, type Frame } from "../../src/index.ts";
 import { knot, placed, sphere, texels } from "../shapes.ts";
 import { both, counted, flat, framed, middle, opened, pause, SIZE, tooWide, WHOLE, why } from "./staged.ts";
 
@@ -453,14 +453,21 @@ export async function coveredDetail() {
 
 export async function fractionalCoverage() {
   const panel = flat("panel", "vec3(0.08)");
+  const backing = flat("backing", "vec3(0.32)");
+  const stripe = flat("stripe", "vec3(0.25 + 0.06 * float(int(gl_FragCoord.x) == 225))");
   const results = [];
   for (const scale of [1.25, 1.5, 1.75, 2]) {
-    const viewer = opened([panel], false, scale);
+    const viewer = opened([panel, backing, stripe], false, scale);
     try {
       await viewer.ready();
-      for (const opacity of [0.39, 0.87]) {
+      for (const [opacity, behind] of [[0.39, 0], [0.87, 0], [0.39, 1], [0.39, 0.5]] as const) {
+        const draws = both(panel.material({ opacity }));
+        if (scale === 1.5) draws[1] = { mesh: "right", material: stripe.material() };
+        if (behind) {
+          draws.push({ mesh: "left", material: backing.material({ opacity: behind }), place: placed([0, -0.2, 0]) });
+        }
         const read = async (smoothEdges: boolean) => {
-          viewer.draw(framed(both(panel.material({ opacity })), { finish: { smoothEdges, tone: false } }));
+          viewer.draw(framed(draws, { finish: { smoothEdges, tone: false } }));
           return (await viewer.capture())!;
         };
         const before = await read(false);
@@ -469,13 +476,18 @@ export async function fractionalCoverage() {
           const values = [];
           for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
             const offset = (before.height / 2 + y - 8) * before.width + Math.floor(before.width / 4) + x - 8;
-            values.push(data[offset * 4 + 3]);
+            // Capture returns straight sRGB. Compare the light over black
+            // in linear space for stacked draws and alpha for a single draw.
+            const alpha = data[offset * 4 + 3];
+            values.push(behind ? 255 * toLinear(data[offset * 4] * alpha / (255 * 255)) : alpha);
           }
           const mean = values.reduce((a, b) => a + b) / values.length;
           return { span: Math.max(...values) - Math.min(...values), mean };
         };
         const shape = before.data.every((v, i) => i % 4 !== 3 || (v === 0) === (after.data[i] === 0));
-        results.push({ scale, shape, raw: patch(before.data), smooth: patch(after.data) });
+        const line = 4 * (120 * 300 + 225);
+        const intact = scale !== 1.5 || (before.data[line] > before.data[line + 4] && before.data[line] === after.data[line]);
+        results.push({ scale, shape, intact, behind, raw: patch(before.data), smooth: patch(after.data) });
       }
     } finally {
       viewer.dispose();

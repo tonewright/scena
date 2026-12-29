@@ -20,9 +20,10 @@ async function tried<K extends keyof Trials>(name: K): Promise<Awaited<ReturnTyp
 
 describe("a viewer", { timeout: 60_000 }, () => {
   it("smooths partial coverage at fractional scales without expanding the silhouette", async () => {
-    for (const { scale, shape, raw, smooth } of await tried("fractionalCoverage")) {
+    for (const { scale, shape, intact, behind, raw, smooth } of await tried("fractionalCoverage")) {
       expect(shape).toBe(true);
-      expect(raw.span).toBeGreaterThan(30);
+      expect(intact).toBe(true);
+      expect(raw.span).toBeGreaterThan(behind ? 5 : 30);
       expect(Math.abs(raw.mean - smooth.mean)).toBeLessThan(2);
       if (scale === 2) expect(smooth).toEqual(raw);
       else expect(smooth.span).toBeLessThan(3);

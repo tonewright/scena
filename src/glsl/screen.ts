@@ -1,0 +1,75 @@
+/** Depth of a perspective projection, in signed eye coordinates. */
+export const EYE_Z = `
+float scena_eye_z(float depth) {
+  return -scena_projection[3].z / (depth * 2.0 - 1.0 + scena_projection[2].z);
+}
+
+vec3 scena_eye_at(vec2 ndc, float z) {
+  return vec3((ndc + scena_projection[2].xy) * -z / vec2(scena_projection[0].x, scena_projection[1].y), z);
+}`;
+
+/** Depth queries for a lit surface. Texture inspection uses the same unit in an unlit frame. */
+export const SCREEN = `${EYE_Z}
+bool scena_outside(vec2 at) {
+  return any(lessThan(at, vec2(0.0))) || any(greaterThanEqual(at, scena_size.xy));
+}
+
+float scena_pixel() {
+  return -2.0 * scena_eye.z / (scena_size.y * scena_projection[1].y);
+}
+
+float scena_drop(ivec2 at, float span) {
+  if (scena_outside(vec2(at))) return 0.0;
+  float depth = texelFetch(scena_shown, at, 0).r;
+  if (depth == 1.0) return 1.0;
+  float drop = (scena_eye.z - scena_eye_z(depth)) / scena_pixel();
+  return smoothstep(2.0 * span + 1.0, 5.0 * span + 2.0, drop);
+}
+
+float silhouette(vec3 normal, float width) {
+  if (!scena_occluded || width <= 0.0) return 0.0;
+  vec2 outward = normal.xy - scena_eye.xy * normal.z / scena_eye.z;
+  if (dot(outward, outward) < 1e-8) return 0.0;
+  vec2 way = normalize(outward);
+  float edge = 0.0;
+  // Interpolate coverage after the depth comparison. Blending raw depths creates false edges.
+  for (int i = 0; i < 3; i++) {
+    float span = width * scena_size.z * (float(i) + 0.5) / 3.0;
+    vec2 sample_at = gl_FragCoord.xy - 0.5 + way * span;
+    ivec2 at = ivec2(floor(sample_at));
+    vec2 f = fract(sample_at);
+    float a = mix(scena_drop(at, span), scena_drop(at + ivec2(1, 0), span), f.x);
+    float b = mix(scena_drop(at + ivec2(0, 1), span), scena_drop(at + ivec2(1), span), f.x);
+    edge += mix(a, b, f.y);
+  }
+  return edge / 3.0;
+}
+
+float contact_shadow(vec3 toward, float reach) {
+  if (!scena_occluded || reach <= 0.0 || dot(toward, toward) < 1e-8) return 0.0;
+  vec3 n = scena_normal();
+  float incident = dot(n, normalize(toward));
+  if (incident <= 0.0) return 0.0;
+  float pixel = scena_pixel();
+  vec3 ray = normalize(toward) * (reach * scena_size.z * pixel);
+  float blocked = 0.0;
+  for (int i = 1; i <= 12; i++) {
+    float t = float(i) / 12.5;
+    vec3 point = scena_eye + ray * t;
+    vec4 clip = scena_projection * vec4(point, 1.0);
+    if (clip.w <= 0.0 || abs(clip.z) > clip.w) break;
+    vec2 at = (clip.xy / clip.w * 0.5 + 0.5) * scena_size.xy;
+    if (scena_outside(at)) break;
+    float depth = texelFetch(scena_shown, ivec2(at), 0).r;
+    if (depth == 1.0) continue;
+    float z = scena_eye_z(depth);
+    float gap = (z - point.z) / pixel;
+    vec2 ndc = (floor(at) + 0.5) * 2.0 / scena_size.xy - 1.0;
+    vec3 other = scena_eye_at(ndc, z);
+    float above = dot(n, other - scena_eye) / pixel;
+    float thickness = max(3.0, 0.52 * reach * scena_size.z);
+    float hit = smoothstep(0.7, 1.8, gap) * (1.0 - smoothstep(thickness, 2.0 * thickness, gap));
+    blocked += hit * smoothstep(0.35, 1.25, above) * (1.0 - smoothstep(0.0, 1.0, t));
+  }
+  return (1.0 - exp2(-blocked)) * smoothstep(0.0, 0.25, incident);
+}`;

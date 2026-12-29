@@ -98,6 +98,30 @@ vec3 shade(Surface s, Light l, vec3 under) {
 });
 
 export const SCENES: Readonly<Record<string, Scene>> = {
+  "silhouette and contact": (viewer, size) => {
+    const relief = shading({
+      name: "relief",
+      shade: `
+vec3 shade(Surface s, Light l) {
+  float rim = silhouette(s.normal, 6.0);
+  float blocked = contact_shadow(l.key, 28.0);
+  return vec3(rim, blocked, 0.12 + 0.22 * max(dot(s.normal, l.key), 0.0));
+}`,
+    });
+    viewer.shading(relief);
+    viewer.mesh("knot", knot(2, 3, 0.32));
+    return { ...seen(viewer, size, ["knot"]), draws: [{ mesh: "knot", material: relief.material({}) }] };
+  },
+
+  "soft lines": (viewer, size) => {
+    viewer.mesh("knot", knot(2, 3, 0.32));
+    return {
+      ...seen(viewer, size, ["knot"]),
+      draws: [{ mesh: "knot", material: plain.material({ colour: paper }) }],
+      outline: { ...line, inside: "soft" },
+    };
+  },
+
   "three looks": (viewer, size) => {
     viewer.shading(toon);
     viewer.shading(velvet);

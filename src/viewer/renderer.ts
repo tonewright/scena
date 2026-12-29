@@ -39,7 +39,7 @@ export class Renderer {
   /** Every pass, for what applies to all of them. */
   private readonly passes: readonly Pass[];
   private readonly memo = new Memo();
-  private made = { shadow: false, relief: false };
+  private made = { shadow: false, relief: false, closed: false };
   private last: Stage | null = null;
 
   constructor(private readonly gl: WebGL2RenderingContext, shadings: Iterable<Shading>) {
@@ -87,25 +87,30 @@ export class Renderer {
     if (!areReady([
       this.finisher,
       ...(wanted.reaches ? [this.shadow] : []),
-      ...(wanted.closed || inked ? [this.relief] : []),
+      ...(wanted.depth || wanted.closed || inked ? [this.relief] : []),
       ...(outlined ? [this.outlines] : []),
       ...(over("heat") ? [this.heats] : []),
       ...(over("lines") ? [this.lines] : []),
     ])) return false;
     textures.refresh();
     const now = stage(gl, frame, this.meshes, size);
-    if (!this.memo.holds(now, textures)) this.made = { shadow: false, relief: false };
+    if (!this.memo.holds(now, textures)) this.made = { shadow: false, relief: false, closed: false };
 
     const shadowed = wanted.reaches && now.radius > 0;
-    const relieved = (wanted.closed || inked) && now.items.length > 0;
+    const closed = (wanted.closed || inked) && now.items.length > 0;
+    const relieved = closed || (wanted.depth && now.items.length > 0);
     this.view.send(now, shadowed ? toShadow(now.centre, now.radius, frame.light.key.to) : IDENTITY, shadowed, relieved);
     if (shadowed && !this.made.shadow) this.shadow.draw(now, textures);
     if (relieved && !this.made.relief) this.relief.draw(now, textures);
-    this.made = { shadow: this.made.shadow || shadowed, relief: this.made.relief || relieved };
+    if (closed && !this.made.closed) this.relief.close();
+    this.made.shadow ||= shadowed;
+    this.made.relief ||= relieved;
+    this.made.closed ||= closed;
 
     this.finisher.begin(size.width, size.height);
     this.shadow.bind();
     this.relief.bindClosed();
+    if (wanted.depth && relieved) this.relief.bindDepth();
     this.finisher.covering(() => {
       this.surfaces.draw(now, textures);
       if (outlined) this.outlines.draw(now, textures, this.surfaces);

@@ -130,7 +130,7 @@ const NAME = /^[a-z][a-z0-9_]*$/;
  * reserves.
  */
 const LAYER = /^(?!(?:gl|webgl|has|scena)$)[a-z][a-z0-9]*$/;
-const TAKEN = new Set(["material", "scene", "facts", "surface", "shade", "outline", "reaches", "closed", "mapped", "to_eye", "to_eye_direction", "srgb_to_linear", "linear_to_srgb"]);
+const TAKEN = new Set(["material", "scene", "facts", "surface", "shade", "outline", "reaches", "closed", "silhouette", "contact_shadow", "mapped", "to_eye", "to_eye_direction", "srgb_to_linear", "linear_to_srgb"]);
 const KIND = /^(float|int|i?vec[234]|mat4)(\[[1-9]\d*\])?$/;
 
 /** Make a shading. Throws a `ScenaError` for an invalid name or type, or too many textures. */
@@ -165,6 +165,7 @@ export function layered(look: Shading, ...over: readonly Layer[]): Shading {
   if (new Set(names).size < names.length) refuse("uses one name twice");
   const textures = [...look.textures, ...over.flatMap((one) => one.textures.map((texture) => within(one, texture)))];
   if (textures.length > MOST_TEXTURES) refuse(tooMany(textures));
+  for (const name of textures) if (TAKEN.has(name)) refuse(`names a texture ${name}, which is a reserved name`);
   for (const part of ["textures", "values", "scene"] as const) {
     const own = new Set(part === "textures" ? look.textures : Object.keys(look[part]));
     for (const one of over) {

@@ -73,8 +73,8 @@ export type Outline = {
   readonly width: number;
   /** A vertex colour channel that scales the width. */
   readonly taper?: Channel;
-  /** Whether inner folds and creases are drawn too. True by default. */
-  readonly inside?: boolean;
+  /** Draw inner folds and creases. True by default. Use "soft" for a filtered, lighter stroke. */
+  readonly inside?: boolean | "soft";
 };
 
 /** Effects applied to the whole picture. */

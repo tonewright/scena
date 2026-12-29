@@ -1,3 +1,4 @@
+import { SCREEN } from "./screen.ts";
 import { TRANSFER } from "../colour/transfer.ts";
 import { within, type Kinds, type Shading } from "../contract/shading.ts";
 import { COVERAGE, HEAD, NORMAL, VIEW, WORN } from "./chunks.ts";
@@ -108,7 +109,6 @@ ${Object.entries(facts).map(([name, kind]) => `  facts.${name} = ${kind}(0);`).j
 
 const SURFACE = (shading: Shading) => `
 uniform vec4 scena_tint;
-uniform sampler2D scena_shown;
 out vec4 scena_out;
 
 vec3 scena_as_stored() {
@@ -194,6 +194,7 @@ in vec4 scena_colour;
 uniform mat4 scena_eyes;
 uniform sampler2DShadow scena_shadow;
 uniform sampler2D scena_occlusion;
+uniform sampler2D scena_shown;
 ${COVERAGE}
 ${textures.map((name, at) => `uniform sampler2D ${name};\n#define has_${name} ((scena_worn & ${1 << (WORN.own + at)}) != 0)`).join("\n")}
 
@@ -207,6 +208,7 @@ ${TRANSFER}
 ${NORMAL}
 ${GIVEN}
 ${HELPERS}
+${SCREEN}
 ${own.map(({ text }, at) => `#line 1 ${at + 1}\n${text}\n`).join("")}
 ${own.flatMap(({ text }) => macrosOf(text)).map((name) => `#undef ${name}`).join("\n")}
 ${theirs.map(({ text }, at) => `#line 1 ${own.length + at + 1}\n${text}\n`).join("")}

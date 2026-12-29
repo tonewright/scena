@@ -4,6 +4,7 @@ import type { Program } from "../gpu/program.ts";
 import { picture, targetOf } from "../gpu/target.ts";
 import type { Textures } from "../gpu/textures.ts";
 import { COVERAGE, HEAD, NORMAL, VIEW, vertexOf } from "../glsl/chunks.ts";
+import { EYE_Z } from "../glsl/screen.ts";
 import { UNITS } from "../glsl/units.ts";
 import type { Pass } from "./pass.ts";
 import { drawEach, type Stage } from "./stage.ts";
@@ -22,17 +23,17 @@ void main() {
   faced = vec4(normal * 0.5 + 0.5, 1.0);
 }`;
 
-const READ = `${HEAD}${VIEW}
+const READ = `${HEAD}${VIEW}${EYE_Z}
 in vec2 uv;
 uniform sampler2D normals;
 uniform sampler2D depths;
 
 float far(vec2 at) {
-  return -scena_projection[3].z / (texture(depths, at).r * 2.0 - 1.0 + scena_projection[2].z);
+  return scena_eye_z(texture(depths, at).r);
 }
 
 vec3 eye_at(vec2 at, float z) {
-  return vec3((at * 2.0 - 1.0 + scena_projection[2].xy) * -z / vec2(scena_projection[0].x, scena_projection[1].y), z);
+  return scena_eye_at(at * 2.0 - 1.0, z);
 }
 
 vec4 facing(vec2 at) {
@@ -77,12 +78,30 @@ out vec4 ink;
 const float BREAK = 0.012;
 const float FOLD = 0.35;
 
+float stroke(vec2 delta, vec3 n, float z) {
+  vec4 a = facing(uv - delta), b = facing(uv + delta);
+  if (min(a.w, b.w) < 0.5) return 0.0;
+  float bend = 2.0 - dot(n, normalize(a.xyz)) - dot(n, normalize(b.xyz));
+  float curve = abs(far(uv - delta) + far(uv + delta) - 2.0 * z);
+  float span = length(delta * 2.0 / vec2(scena_projection[0].x, scena_projection[1].y));
+  float gap = smoothstep(2.5, 9.0, curve / (-z * span));
+  return max(gap, smoothstep(0.22, 0.9, bend));
+}
+
 void main() {
   vec4 here = facing(uv);
   if (here.w < 0.5) discard;
   vec3 n = normalize(here.xyz);
   float z = far(uv);
   vec2 dx = vec2(1.0 / scena_size.x, 0.0), dy = vec2(0.0, 1.0 / scena_size.y);
+  if (line.a < 0.5) {
+    float axes = stroke(dx, n, z) + stroke(dy, n, z);
+    float diagonals = stroke(dx + dy, n, z) + stroke(dx - dy, n, z);
+    float edge = min(0.55, axes * 0.20 + diagonals * 0.12);
+    float much = min(1.0, texture(closed, uv).r * 0.35 + edge);
+    ink = vec4(line.rgb * much, much);
+    return;
+  }
   vec4 left = facing(uv - dx), right = facing(uv + dx), below = facing(uv - dy), above = facing(uv + dy);
   float edge = 0.0;
   if (min(min(left.w, right.w), min(below.w, above.w)) >= 0.5) {
@@ -113,31 +132,43 @@ export class Relief implements Pass {
     this.programs = [this.faces, this.closes, this.inks];
   }
 
-  /** Draw normals and depth, and compute the occlusion that shadings read. */
+  /** Draw normals and depth for screen queries and occlusion. */
   draw(stage: Stage, textures: Textures): void {
     const { gpu } = this;
     const { gl } = gpu;
     const { width, height } = stage;
-    const { faced, shut } = this.sized(width, height);
+    const { faced } = this.sized(width, height);
     gpu.onto(faced, width, height);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     drawEach(gpu, textures, this.faces, stage.items);
+  }
+
+  /** Compute occlusion once the normals and depth are ready. */
+  close(): void {
+    if (!this.buffers) return;
+    const { gpu } = this;
+    const { shut, width, height } = this.buffers;
     gpu.onto(shut, width, height);
     this.bind();
     gpu.cover(this.closes);
   }
 
   /** Draw the inner lines over the bound target. */
-  ink({ colour: [r, g, b] }: Outline): void {
+  ink({ colour: [r, g, b], inside }: Outline): void {
     const { gl } = this.gpu;
     this.bind();
     this.gpu.use(this.inks);
-    this.inks.vec4("line", [r, g, b, 1]);
+    this.inks.vec4("line", [r, g, b, inside === "soft" ? 0 : 1]);
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
     this.gpu.cover(this.inks);
     gl.disable(gl.BLEND);
+  }
+
+  /** Bind the depth for lit shadings. Inspection uses this unit for a texture instead. */
+  bindDepth(): void {
+    if (this.buffers) this.gpu.bind(UNITS.shown, this.buffers.textures[1]);
   }
 
   /** Bind the occlusion to the unit shadings read it from. */

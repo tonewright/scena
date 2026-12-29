@@ -93,3 +93,8 @@ separate entry points, loaded only when imported.
     seconds. *Rejected: drawing the picture in strips to need a quarter of the multisampled buffer, because every draw is
     repeated for each strip and a frame took two to four times as long. Rejected: a method the caller must call, which is
     forgotten.*
+18. **Shadings can query visible depth.** [Silhouettes and contacts](SHADINGS.md) read the relief pass's depth.
+    The frame uses one texture unit for either depth or texture inspection. These views are mutually exclusive.
+    *Rejected: an extra depth pass or another sampler, which would reduce the number of textures a material can use.*
+    The optional soft inner line filters depth and normal changes along four axes before blending. A blur of the
+    finished image would soften texture detail and change coverage.

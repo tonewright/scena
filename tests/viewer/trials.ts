@@ -16,6 +16,21 @@ export async function picks() {
 }
 
 /** Which work each kind of change causes. */
+export async function depthOnly() {
+  const edge = flat("edge", "vec3(silhouette(s.normal, 3.0))");
+  const shade = flat("shade", "vec3(closed())");
+  const viewer = opened([edge, shade]);
+  try {
+    await viewer.ready();
+    const depth = framed(both(edge.material()));
+    const occlusion = framed(both(shade.material()));
+    const draw = (frame: typeof depth) => counted(viewer, () => viewer.draw(frame));
+    return { first: draw(depth), added: draw(occlusion), again: draw(depth), cached: draw(occlusion) };
+  } finally {
+    viewer.dispose();
+  }
+}
+
 export async function work() {
   const bare = flat("bare", "s.colour");
   const viewer = opened([plain, bare]);

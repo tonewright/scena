@@ -59,12 +59,19 @@ Vectors are in camera space (right, up, toward the camera) unless stated otherwi
 | :--- | :--- |
 | `float reaches(float ndl)` | how much key light arrives, 0 in shadow. Pass the dot product of the normal and `l.key`; it sets the shadow bias |
 | `float closed()` | ambient occlusion, 0 where open |
+| `float silhouette(vec3 normal, float width)` | fraction of the outward line that falls past a depth edge. Pass the eye-space surface normal and a width in CSS pixels |
+| `float contact_shadow(vec3 toward, float reach)` | nearby obstruction along an eye-space direction, from 0 to 1. Reach is a distance in CSS pixels at the surface |
 | `vec3 mapped(Surface s, vec3 way)` | the normal for a tangent-space vector, from the tangents, or from the UVs if there are none |
 | `vec3 to_eye(vec3 point)`, `to_eye_direction(vec3 way)` | convert from the mesh's space to camera space |
 | `vec3 srgb_to_linear(vec3)`, `linear_to_srgb(vec3)` | convert a colour |
 
-The shadow map is drawn only if a shading in the frame calls `reaches`, and occlusion only if one calls `closed` or the
-outline has inner lines.
+The shadow map is drawn only if a shading in the frame calls `reaches`, and relief only for inner lines or calls to
+`closed`, `silhouette` or `contact_shadow`. The latter two read the nearest covered depth at the screen resolution.
+They need a perspective camera. They return zero for a nonpositive range and ignore samples outside the view.
+A contact ray can miss thin objects and cannot see hidden geometry. Use it with the shadow map for nearby details.
+
+Use `outline.inside: "soft"` for lighter inner strokes sampled across four axes. The default keeps the sharp crease
+test. The outer line uses the mesh normals in both cases.
 
 ## Layers
 

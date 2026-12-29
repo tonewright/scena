@@ -29,6 +29,15 @@ describe("a viewer", { timeout: 60_000 }, () => {
     expect(opened.said).toEqual([]);
   });
 
+  it("reuses visible depth when a later shading asks for occlusion", async () => {
+    const { first, added, again, cached } = await tried("depthOnly");
+    expect(first.drawElements).toBe(4);
+    expect(added.drawElements).toBe(2);
+    expect(first.drawArrays).toBe(again.drawArrays);
+    expect(added.drawArrays).toBe(cached.drawArrays + 1);
+    expect(cached.drawArrays).toBe(again.drawArrays);
+  });
+
   it("redraws only what changed", async () => {
     const { same, lit, turned, reshaped, bare } = await tried("work");
     // Only the two draws and their two outlines: the shadow, occlusion and the rest are not redrawn.

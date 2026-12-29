@@ -22,6 +22,7 @@ class Look {
   readonly programs: readonly Program[];
   readonly slots: Slots<Material>;
   readonly reaches: boolean;
+  readonly depth: boolean;
   readonly closed: boolean;
   /** A newer shading has this name, and this one is used until that one has compiled. */
   replaced = false;
@@ -36,6 +37,7 @@ class Look {
     const text = [shading, ...layers].flatMap(({ surface, shade }) => [surface, shade]).concat(shading.outline).join("\n");
     this.reaches = /\breaches\s*\(/.test(text);
     this.closed = /\bclosed\s*\(/.test(text);
+    this.depth = /\b(?:silhouette|contact_shadow)\s*\(/.test(text);
     const samplers = Object.fromEntries(textures.map((one, at) => [one, UNITS.own + at]));
     this.program = gpu.compile({ name: `The shading ${name}`, vertex: vertexOf(), fragment: fragmentOf(shading), samplers, parts: sourcesOf(shading) });
     this.line = !colours(shading) ? null : gpu.compile({ name: `The outline of the shading ${name}`, vertex: LINE, fragment: fragmentOf(shading, "outline"), samplers, parts: sourcesOf(shading) });
@@ -150,16 +152,17 @@ export class Surfaces {
   }
 
   /** Which of the other passes `frame` reads; null while a shading it uses is still compiling. */
-  reads({ frame: { draws, show } }: Pick<Stage, "frame">): { reaches: boolean; closed: boolean } | null {
-    let [reaches, closed] = [false, false];
+  reads({ frame: { draws, show } }: Pick<Stage, "frame">): { reaches: boolean; closed: boolean; depth: boolean } | null {
+    let [reaches, closed, depth] = [false, false, false];
     this.stoodIn.clear();
     for (const { material } of draws) {
       const look = this.worn(material.shading);
       if (!look) return null;
       reaches ||= look.reaches;
       closed ||= look.closed;
+      depth ||= look.depth;
     }
-    return show === undefined ? { reaches, closed } : { reaches: false, closed: false };
+    return show === undefined ? { reaches, closed, depth } : { reaches: false, closed: false, depth: false };
   }
 
   draw({ frame, items }: Stage, textures: Textures): void {

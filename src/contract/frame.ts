@@ -83,12 +83,19 @@ export type Finish = {
   readonly exposure?: number;
   /** Linear RGB multipliers before bloom. Defaults to white. Each must be finite and in [0, 8] or drawing throws. */
   readonly balance?: Vec3;
-  /** Brightness over `threshold` spreads with `strength`. `halo` multiplies it outside the shape. */
-  readonly bloom?: { readonly threshold: number; readonly strength: number; readonly halo?: number };
+  /** Spread bright light across the image. Threshold and knee use exposed linear luminance. */
+  readonly bloom?: {
+    readonly threshold: number;
+    readonly strength: number;
+    /** Multiply bloom outside the silhouette. Defaults to one. */
+    readonly halo?: number;
+    /** Half-width of a soft, filtered transition. Defaults to zero. Must be finite and between zero and threshold. */
+    readonly knee?: number;
+  };
   /** Strength of the floor's reflection. */
   readonly floor?: number;
-  /** Whether to apply the tone curve, which keeps bright light within what a screen can show. True by default. */
-  readonly tone?: boolean;
+  /** Use the standard curve (default), false to clamp, or "filmic" for softer shadows and a gradual highlight roll-off. */
+  readonly tone?: boolean | "filmic";
 };
 
 /** Lines and dots drawn over a mesh, or a heat map on it. */

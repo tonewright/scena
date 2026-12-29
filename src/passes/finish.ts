@@ -15,14 +15,34 @@ const BRIGHT = `${HEAD}
 in vec2 uv;
 uniform sampler2D picture;
 uniform float threshold;
+uniform float knee;
 uniform vec3 gain;
 out vec4 bright;
 
-void main() {
-  vec3 c = texture(picture, uv).rgb;
+vec3 extract_light(vec2 at) {
+  vec3 c = texture(picture, at).rgb;
   // Keep the blur in scene units so the exposure cannot overflow its half-float buffer.
   float luma = dot(c * gain, vec3(0.2126, 0.7152, 0.0722));
-  bright = vec4(c * (max(luma - threshold, 0.0) / max(luma, 1e-4)), 1.0);
+  float excess = luma - threshold;
+  if (knee > 0.0 && abs(excess) < knee) {
+    float t = 0.5 + 0.5 * (excess / knee);
+    excess = knee * t * t;
+  }
+  return c * (max(excess, 0.0) / max(luma, 1e-4));
+}
+
+void main() {
+  if (knee == 0.0) {
+    bright = vec4(extract_light(uv), 1.0);
+    return;
+  }
+  // Each bilinear read covers a pair of rows and columns at the usual 8:1 reduction.
+  vec2 step_uv = fwidth(uv) * 0.25;
+  vec3 sum = vec3(0.0);
+  for (int y = 0; y < 4; y++) {
+    for (int x = 0; x < 4; x++) sum += extract_light(uv + (vec2(x, y) - 1.5) * step_uv);
+  }
+  bright = vec4(sum * (1.0 / 16.0), 1.0);
 }`;
 
 const BLUR = `${HEAD}
@@ -70,6 +90,7 @@ vec4 mirrored() {
 
 vec3 seen(vec3 light) {
   light *= gain;
+  if (tone == 2) return scena_filmic(light);
   return tone == 1 ? scena_tone(light) : clamp(light, 0.0, 1.0);
 }
 
@@ -78,7 +99,8 @@ void main() {
   if (mirror > 0.0 && uv.y < ground) c += mirrored() * (1.0 - clamp(c.a, 0.0, 1.0));
   float there = clamp(c.a, 0.0, 1.0);
   vec3 spill = strength > 0.0 ? texture(bloom, uv).rgb * strength : vec3(0.0);
-  vec3 lit = seen(c.rgb / max(c.a, 1e-4) + spill) * there + seen(spill * halo) * (1.0 - there);
+  vec3 lit = seen(c.rgb / max(c.a, 1e-4) + spill) * there;
+  if (strength > 0.0 && halo != 0.0) lit += seen(spill * halo) * (1.0 - there);
   // Browsers blend in sRGB, which darkens transparent areas. The output is the colour the light has over black, with
   // enough alpha to hold it.
   vec3 told = linear_to_srgb(lit);
@@ -157,6 +179,7 @@ export class Finisher implements Pass {
       gpu.use(this.bright);
       this.bright.vec3("gain", red, green, blue);
       this.bright.float("threshold", bloom.threshold);
+      this.bright.float("knee", bloom.knee ?? 0);
       gpu.cover(this.bright);
       for (const [from, to, x, y] of [[0, 1, 1 / across, 0], [1, 0, 0, 1 / down]] as const) {
         gpu.onto(small[to], across, down);
@@ -176,7 +199,7 @@ export class Finisher implements Pass {
     this.last.float("halo", bloom?.halo ?? 1);
     this.last.float("mirror", floor);
     this.last.float("ground", ground);
-    this.last.int("tone", tone ? 1 : 0);
+    this.last.int("tone", tone === "filmic" ? 2 : tone ? 1 : 0);
     gpu.cover(this.last);
   }
 
@@ -210,7 +233,14 @@ export class Finisher implements Pass {
 }
 
 /** Reject invalid colour settings before the first draw of a lit frame. */
-export function checkFinish({ exposure = 0, balance = WHITE }: Finish): void {
+export function checkFinish({ exposure = 0, balance = WHITE, tone = true, bloom }: Finish): void {
+  if (typeof tone !== "boolean" && tone !== "filmic") throw new ScenaError("Tone must be true, false or filmic.");
+  if (bloom && bloom.knee !== undefined) {
+    const { knee, threshold } = bloom;
+    if (!Number.isFinite(knee) || !Number.isFinite(threshold) || knee < 0 || knee > threshold) {
+      throw new ScenaError("Bloom knee must be between zero and the threshold.");
+    }
+  }
   if (!Number.isFinite(exposure) || Math.abs(exposure) > 16) {
     throw new ScenaError("Exposure must be between -16 and 16 stops.");
   }

@@ -74,6 +74,35 @@ describe("a viewer", { timeout: 60_000 }, () => {
     expect(opened.said).toEqual([]);
   });
 
+  it("rolls bright light toward white while retaining distinct stops", async () => {
+    const { steps, warm, standard } = await tried("filmic");
+    expect(warm[0]).toBeGreaterThan(warm[1]);
+    expect(warm[1]).toBeGreaterThan(warm[2]);
+    expect(warm[0]).toBeLessThan(255);
+    expect(standard.slice(0, 2)).toEqual([255, 255]);
+    expect(steps[0]).toBe(0);
+    expect(steps[1]).toBeLessThan(25);
+    expect(steps[2]).toBeGreaterThan(110);
+    expect(steps[2]).toBeLessThan(121);
+    for (let i = 1; i < steps.length; i++) expect(steps[i]).toBeGreaterThan(steps[i - 1]);
+    expect(steps.at(-1)).toBeLessThan(255);
+  });
+
+  it("admits bloom gradually near its threshold and keeps dark colours clean", async () => {
+    const { low, base, edge, cutoff, disabled, invalid } = await tried("softBloom");
+    expect(low).toBe(base);
+    expect(edge).toBeGreaterThan(cutoff);
+    expect(disabled).toBe(cutoff);
+    expect(invalid).toMatch(/knee/i);
+  });
+
+  it("retains narrow highlights between the centres of bloom pixels", async () => {
+    const { hard, soft, restored } = await tried("narrowBloom");
+    expect(hard).toBe(0);
+    expect(soft).toBeGreaterThan(0);
+    expect(restored).toBe(hard);
+  });
+
   it("redraws only what changed", async () => {
     const { same, lit, relit, turned, reshaped, bare } = await tried("work");
     // Only the two draws and their two outlines: the shadow, occlusion and the rest are not redrawn.

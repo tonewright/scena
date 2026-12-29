@@ -107,3 +107,12 @@ separate entry points, loaded only when imported.
     stay within the buffer's range. The last pass applies the multiplier once to the combined light, including
     reflections. Heat maps receive the same finish. Line overlays and `Frame.show` views skip it.
     *Rejected: adjusting individual lights, which misses emissive surfaces, and grading the canvas, which cannot recover clipped highlights or change bloom.*
+20. **The filmic curve and soft bloom are independent choices.** `tone: "filmic"` bends the darkest values toward
+    black while keeping middle grey close to 18%. Above the linear part, a smooth curve approaches white. Retaining
+    some of the original RGB ratios keeps a bright colour from losing its tint too early. The default curve and
+    `tone: false` keep their previous meaning. *Rejected: making the curve global, which changes inspection views.*
+21. **Bloom can start gradually.** A positive `bloom.knee` replaces the corner at the threshold with a quadratic
+    transition extending one knee to either side. Both are measured in exposed linear luminance. At the threshold
+    a quarter of the knee contributes to bloom. Sixteen bilinear samples cover each reduced pixel before blur,
+    each with its own threshold test. Zero keeps the original centre sample. *Rejected: thresholding the average,
+    which loses narrow highlights. A full-resolution bloom target would add another pass and buffer.*

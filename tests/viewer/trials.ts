@@ -227,3 +227,66 @@ export async function exposure() {
     viewer.dispose();
   }
 }
+
+export async function filmic() {
+  const panel = flat("panel", "s.colour");
+  const viewer = opened([panel]);
+  try {
+    await viewer.ready();
+    const read = (colour: readonly [number, number, number], tone: true | "filmic") => {
+      viewer.draw(framed(both(panel.material({ colour })), { finish: { tone } }));
+      return middle(viewer);
+    };
+    const steps = [];
+    for (const value of [0, 0.01, 0.18, 1, 2, 4, 8, 16]) {
+      steps.push((await read([value, value, value], "filmic"))[0]);
+    }
+    const warm = [8, 4, 2] as const;
+    return { steps, warm: await read(warm, "filmic"), standard: await read(warm, true) };
+  } finally {
+    viewer.dispose();
+  }
+}
+
+export async function softBloom() {
+  const panel = flat("panel", "s.colour");
+  const viewer = opened([panel]);
+  try {
+    await viewer.ready();
+    const draw = (value: number, finish: Frame["finish"]) => {
+      const material = panel.material({ colour: [value, value, value] });
+      viewer.draw(framed(both(material), { finish }));
+    };
+    const read = async (value: number, finish: Frame["finish"]) => {
+      draw(value, finish);
+      return (await middle(viewer))[0];
+    };
+    const bloom = { threshold: 0.5, strength: 2, halo: 0 };
+    const soft = { tone: false, bloom: { ...bloom, knee: 0.25 } };
+    const hard = { tone: false, bloom };
+    return {
+      low: await read(0.125, soft), base: await read(0.125, hard),
+      edge: await read(0.5, soft), cutoff: await read(0.5, hard),
+      disabled: await read(0.5, { tone: false, bloom: { ...bloom, knee: 0 } }),
+      invalid: why(() => draw(0.5, { bloom: { ...bloom, knee: 0.6 } })),
+    };
+  } finally {
+    viewer.dispose();
+  }
+}
+
+export async function narrowBloom() {
+  const stripes = flat("stripes", "vec3(mod(floor(gl_FragCoord.x), 8.0) < 1.0 ? 8.0 : 0.0)");
+  const viewer = opened([stripes]);
+  try {
+    await viewer.ready();
+    const draws = both(stripes.material());
+    const read = async (knee: number) => {
+      viewer.draw(framed(draws, { finish: { bloom: { threshold: 1, knee, strength: 1, halo: 0 } } }));
+      return (await middle(viewer))[0];
+    };
+    return { hard: await read(0), soft: await read(0.25), restored: await read(0) };
+  } finally {
+    viewer.dispose();
+  }
+}

@@ -154,11 +154,25 @@ vec3 scena_normal() {
   return normalize(gl_FrontFacing ? scena_facing : -scena_facing);
 }`;
 
-/** The sRGB curves, and the tone curve. */
+/** The sRGB and tone curves. */
 export const COLOUR = `${TRANSFER}
 
 const float SCENA_WHITE = 2.2;
 
 vec3 scena_tone(vec3 c) {
   return c * (1.0 + c / (SCENA_WHITE * SCENA_WHITE)) / (1.0 + c);
+}
+
+vec3 scena_filmic(vec3 c) {
+  c = max(c, vec3(0.0));
+  float peak = max(c.r, max(c.g, c.b));
+  c *= 1.16 * peak / (peak + 0.05);
+  const float start = 0.235;
+  const float span = 1.0 - start;
+  vec3 excess = max(c - start, vec3(0.0));
+  vec3 rolled = min(c, vec3(start)) + span * excess / (span + excess);
+  // Keep some of the original channel ratios until the highlight approaches white.
+  float white = max(rolled.r, max(rolled.g, rolled.b));
+  vec3 preserved = c * (white / max(max(c.r, max(c.g, c.b)), 1e-6));
+  return mix(rolled, preserved, 0.55 / (1.0 + 0.38 * peak));
 }`;

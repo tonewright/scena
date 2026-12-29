@@ -1,55 +1,58 @@
-# The payload
+# Scena wire format
 
-**Status:** built, 2026-12-26. The bytes `scena-wire` writes and `@tonewright/scena/wire` reads, version 1.
+**Status:** built, 2026-12-29. Version 1 of the binary format shared by `scena-wire` and `@tonewright/scena/wire`.
 
-The Rust writer packs meshes, shape keys and textures into a single buffer. The JavaScript reader
-creates typed views over it and copies only names. Keep the buffer intact until `await viewer.ready()`
-finishes uploading the textures.
+The [Rust writer](../crates/scena-wire/src/payload.rs) packs meshes, shape keys and textures into one buffer.
+The [JavaScript reader](../src/wire/read.ts) decodes names and creates typed views over the arrays.
+Keep the buffer intact until `await viewer.ready()` completes. See the [Rust and browser example](../README.md#examples).
 
-All numbers are little-endian. Every array starts at a multiple of 4 bytes, and no two share bytes.
+## Layout
 
-| Bytes | |
-| :--- | :--- |
-| 4 | `SCNA` |
-| 2 | the version, 1 |
-| 2 | how many entries follow |
-| 16 each | the entries: a four-letter tag, then three `u32`: the item it belongs to, the offset of its bytes from the start of the payload, and their length |
-| | the arrays |
+Numbers are little-endian. Arrays start on four-byte boundaries and must not overlap.
 
-Items are meshes, keys and textures, numbered from 0 in the order they were added. Each has a `NAME` entry, in UTF-8.
+| Bytes | Contents |
+| --- | --- |
+| 4 | ASCII `SCNA` |
+| 2 | Version (`u16`), currently 1 |
+| 2 | Entry count (`u16`) |
+| 16 per entry | Four-byte tag followed by three `u32` values giving the item number, absolute byte offset and byte length |
+| Remaining bytes | Data arrays and alignment padding |
 
-| Tag | Of | Holds |
-| :--- | :--- | :--- |
-| `MESH` | a mesh | its space as a `u32`, then its box as six floats, minimum corner first |
-| `POS ` `IDX ` | | positions, 3 floats per vertex; indices, `u32` |
-| `NRM ` `TAN ` `COL ` | | normals and tangents, 4 signed bytes per vertex each; colours, 4 bytes per vertex |
-| `UV0 ` `UV1 ` | | 2 floats per vertex |
-| `JNT ` `WGT ` | | bone indices, 8 `u16` per vertex; weights, 8 `u8` per vertex |
-| `KEY ` | a shape key | the name of its mesh, which may be in an earlier payload |
-| `KVTX` `KDLT` `KFAC` | | the vertices it moves, `u32`; their offsets, 3 floats each; optionally their new normals and tangents, 8 signed bytes each |
-| `TEX ` | a texture | format, width, height, levels, the width and height it is shrunk to (`Texture.drawn`) and flags, a `u32` each; then the mask threshold, a float |
-| `TXL ` | | its levels, largest first |
-| `x…` | a number the caller chooses | the caller's bytes, returned by `Payload.own` |
+The writer numbers items from zero in insertion order. Each item has a UTF-8 `NAME`.
+Three-letter tags end in an ASCII space. Floats are `f32`.
 
-A mesh needs `NAME`, `MESH`, `POS ` and `IDX `. The rest is optional, but `JNT ` and `WGT ` come together.
+| Item | Tags | Contents |
+| --- | --- | --- |
+| Mesh | `MESH` | Space (`u32`) and six floats for the bounds, minimum corner first |
+| | `POS`, `IDX` | Three floats per vertex and one `u32` per index |
+| | `NRM`, `TAN`, `COL` | Four signed bytes each for normal and tangent, four unsigned bytes for colour, per vertex |
+| | `UV0`, `UV1` | Two floats per vertex for each UV set |
+| | `JNT`, `WGT` | Eight `u16` bone indices and eight `u8` weights per vertex |
+| Shape key | `KEY` | UTF-8 name of the target mesh, which may be in an earlier payload |
+| | `KVTX`, `KDLT` | One `u32` vertex index and three offset floats per affected vertex |
+| | `KFAC` | Optional replacement normal and tangent, eight signed bytes per affected vertex |
+| Texture | `TEX` | Seven `u32` values for format, width, height, level count, drawn width, drawn height and flags, then a float mask threshold |
+| | `TXL` | Mip levels, largest first |
+| Custom | `x…` | Application bytes, retrieved with `payload.own(tag, number)` using the caller’s item number |
 
-- **Space**: bits 0 to 3 are up and bits 4 to 7 facing, each an index into `+x -x +y -y +z -z`; bit 8 is left-handed; bit 9
-  is clockwise front faces.
-- **Format**: 0 `rgba8`, 1 to 5 `bc1` to `bc5`, 7 `bc7`.
-- **Flags**: bit 0 is sRGB; bit 1 is repeat; bits 4 to 6 are the mask's channel plus one, or 0 for no mask (`Texture.keep`).
+Meshes require `NAME`, `MESH`, `POS` and `IDX`. Supply `JNT` and `WGT` together or omit both.
 
-Readers skip tags they do not know, so new optional entries do not change the version. Changing an entry's contents, or
-adding one a reader must understand, does. A reader accepts only its own version. A payload holds at most 4 GB and 65,535
-entries.
+- **Space** uses bits 0–3 for up and 4–7 for facing. Both index `+x -x +y -y +z -z`.
+  Bit 8 selects left-handed coordinates and bit 9 selects clockwise front faces.
+- **Format** uses 0 for `rgba8`, 1–5 for `bc1` through `bc5` and 7 for `bc7`.
+- **Flags** use bit 0 for sRGB, bit 1 for repeat and bits 4–6 for mask channel plus one.
+  Zero in the channel field disables the mask.
 
-## Writing one
+Readers accept only their own version and skip unknown tags. New optional entries can keep
+the version. Changing an entry’s meaning or requiring a new entry needs a version change.
+The writer supports at most 65,535 entries and a total byte length that fits a `u32`.
 
-`Payload` borrows each array until it is written. It returns an error, with the name, for an array of the wrong length or an
-index past the mesh's vertices. `write_into` writes to a buffer you provide, such as one shared with a web view; `finish`
-allocates one. With the `parallel` feature, large arrays are copied on several cores.
+## Writing a payload
 
-The writer does not check what only the viewer can refuse: a block format the GPU lacks, a block texture whose sides are not
-multiples of 4, and sRGB `bc4` or `bc5`.
+`Payload` borrows arrays until writing. Use `write_into` with a buffer of exactly `payload.len()`
+bytes or `finish` to allocate one. The `parallel` feature copies large arrays on multiple cores.
 
-The crate's test writes `tests/wire/payload.bin` and the page's test reads it. After a format change, run
-`cargo test` with the environment variable `BLESS` set to `1` to rewrite it.
+The writer checks array lengths and indices for meshes it knows. The viewer checks GPU format
+support, block alignment and sRGB restrictions on `bc4` and `bc5`. The Rust and browser tests
+share [one fixture](../tests/wire/payload.bin). See [Contributing](../CONTRIBUTING.md#checks)
+when changing the format.

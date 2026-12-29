@@ -25,7 +25,7 @@ Scena draws textured models in a canvas. Pass meshes and textures as typed array
 `plain` material or [write a shading](docs/SHADINGS.md) in GLSL. Both can appear in the same frame.
 
 - **Inspect** a model with camera controls, picking, outlines and overlays. Use `FlatViewer` to inspect a single texture.
-- **Animate** meshes with shape keys and up to eight bone weights per vertex. Each mesh declares its own coordinate system.
+- **Animate** meshes with shape keys and up to eight bone weights per vertex. Each mesh declares its coordinate system.
 - **Light** the scene with shadows, ambient occlusion, exposure, filmic tone mapping and bloom.
 
 The browser package has no runtime dependencies. The optional [Rust writer](docs/WIRE.md) sends meshes,
@@ -88,7 +88,7 @@ viewer.frames(({ aspect }) => ({
 }));
 ```
 
-Drag to rotate, scroll to zoom and Shift-drag or right-drag to pan. Touch supports rotation only.
+Drag to rotate, scroll to zoom and Shift-drag or right-drag to pan. On touchscreens, drag to rotate.
 
 Register resources once. Each frame describes the whole view.
 
@@ -98,20 +98,21 @@ Register resources once. Each frame describes the whole view.
 
 | Task | Start with |
 | :--- | :--- |
-| Add a texture, or paint into one | `viewer.texture`, `viewer.texels` |
-| Turn, zoom and pan | `controls`, or `orbit` for a camera of your own |
-| Bend a skeleton, or set shape keys | `poses` and `morphs` of a frame |
-| Find the part under the pointer | `viewer.pick`, and an `id` on each draw |
-| Get a ray for a click, or put a label on a point | `viewer.ray`, `viewer.project` |
-| Add an outline, bloom or a reflecting floor | `outline` and `finish` of a frame |
-| Draw lines, dots or a heat map over a model | `over` of a frame |
+| Register or edit a texture | `viewer.texture`, `viewer.texels` |
+| Control the camera | `controls` for pointer input or `orbit` for a custom camera |
+| Pose a skeleton or apply shape keys | `frame.poses`, `frame.morphs` |
+| Pick a part | `viewer.pick` with an `id` on each selectable draw |
+| Cast a ray or position a label | `viewer.ray`, `viewer.project` |
+| Add outlines, bloom or a reflecting floor | `frame.outline`, `frame.finish` |
+| Overlay lines, dots or a heat map | `frame.over` |
 | Save a picture | `viewer.capture` |
 | Show one texture flat, by channel and mip level | `FlatViewer`, from `@tonewright/scena/flat` |
-| Add everything again after the browser drops the WebGL context | `viewer.restored` |
+| Restore meshes and textures after context loss | `viewer.restored` |
 | Release the viewer and its input handlers | `camera.dispose()`, then `viewer.dispose()` |
 
-Cameras and boxes use right-handed coordinates with Z up and +Y forward. Matrices are column-major.
-Light directions are camera-relative. See [Frame](src/contract/frame.ts) and [Viewer](src/viewer/viewer.ts).
+Use a perspective camera in right-handed space with Z up and +Y forward. Camera matrices
+are column-major. Light directions are camera-relative. See [Frame](src/contract/frame.ts)
+and [Viewer](src/viewer/viewer.ts).
 
 <details>
 <summary><strong>Write a shading</strong> · Two tones, with a ramp texture if there is one</summary>
@@ -147,7 +148,7 @@ and keeps the previous shading. See [Writing a shading](docs/SHADINGS.md) for la
 </details>
 
 <details>
-<summary><strong>Send models from Rust</strong> · One payload the page reads without copying</summary>
+<summary><strong>Send models from Rust</strong> · Read model arrays directly from a binary payload</summary>
 
 [`scena-wire`](crates/scena-wire) writes meshes, shape keys and textures into one [payload](docs/WIRE.md). Add it with
 `cargo add --git https://github.com/tonewright/scena --tag v0.1.0 scena-wire`. It needs Rust 1.88 or later.
@@ -181,9 +182,9 @@ export async function open(viewer: Viewer, url: string): Promise<void> {
 
 ## Performance
 
-For a generated model with 160,000 vertices in 44 draws, a new pose took 0.775 ms of median GPU time
-on Windows and 0.830 ms on Ubuntu under WSL2. Both used the same RTX 4090 at 2568 × 1636.
-These timings exclude presentation. See [benchmarks](docs/BENCHMARKS.md) for startup, variation and test conditions.
+The [benchmark](docs/BENCHMARKS.md) measures startup, camera motion, pose changes, shape keys and picking
+on a generated model with 160,000 vertices in 44 draws. Run `npm run bench` to measure your GPU.
+Timings exclude presentation.
 
 ## Limits
 
@@ -193,6 +194,6 @@ These timings exclude presentation. See [benchmarks](docs/BENCHMARKS.md) for sta
 
 ## Project
 
-[Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Notices](NOTICES.md)
+[Changelog](CHANGELOG.md) · [Guides](DECISIONS.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Notices](NOTICES.md)
 
 Licensed under [GPL-3.0-or-later](LICENSE).

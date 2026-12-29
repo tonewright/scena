@@ -1,18 +1,22 @@
 # Contributing to Scena
 
-Bug reports, questions and fixes are welcome. For larger changes, read [the scope](docs/DESIGN.md#scope)
-and open an issue first. Install Node.js 22.18 or later and Rust through rustup.
+For larger changes, check the [scope](docs/DESIGN.md#scope) and open an issue first.
+Follow the [code of conduct](CODE_OF_CONDUCT.md). Report sensitive problems [privately](SECURITY.md).
+
+## Setup
+
+Install Node.js 22.18 or later and Rust through rustup. Run from the repository root.
 
 ```sh
 npm ci
 npx playwright-core install --with-deps chromium
 ```
 
-See [the playground](README.md#try-the-playground) to try a model.
+Run `npm run play` to open the [playground](README.md#try-the-playground).
 
 ## Checks
 
-While you work, run only the tests you need, such as `npx vitest run src/keys`. Before you open a pull request, run these:
+Run focused tests while editing, for example `npx vitest run src/keys`. Before submitting, run
 
 ```sh
 npm run check
@@ -22,44 +26,29 @@ cargo test --locked --workspace --all-features
 cargo test --locked --manifest-path tools/checks/Cargo.toml
 ```
 
-The tests include [the rules](CLAUDE.md) that a machine can check. Do not run `cargo fmt` or a formatter for TypeScript: the
-code is formatted by hand.
+The tests compile the TypeScript examples, compare rendered images and check repository
+rules, including documentation links. Format Rust and TypeScript by hand.
 
-| If you change | Also |
-| :--- | :--- |
-| A picture | compare the new one in `tests/pictures/told` with the old one in `tests/pictures/kept`. If you meant it, run `npm run bless` |
-| Speed | run `npm run bench` [before and after](docs/BENCHMARKS.md#comparing) |
-| The payload's bytes | update [WIRE](docs/WIRE.md), and run `cargo test` with the environment variable `BLESS` set to `1` to write the test's payload again |
-| The README's picture | confirm permission to share the screenshot and describe its source in [NOTICES](NOTICES.md) |
-| Something a program would notice | add a line to the [changelog](CHANGELOG.md) |
-| A dependency | `cargo install cargo-deny`, then `cargo deny --locked check licenses advisories sources bans`, and `npm audit` |
+| Change | Additional checks |
+| --- | --- |
+| Rendering | Compare `tests/pictures/told` with `tests/pictures/kept`. Run `npm run bless` only for intentional differences. |
+| Performance | [Benchmark](docs/BENCHMARKS.md#comparing) before and after the change. |
+| Payload layout | Update the [wire format](docs/WIRE.md) and run `cargo test` with `BLESS=1` to regenerate the fixture. |
+| Public behaviour | Update the relevant [guide](DECISIONS.md) and [changelog](CHANGELOG.md). |
+| Dependencies | Install `cargo-deny`, then run `cargo deny --locked check licenses advisories sources bans` and `npm audit`. |
 
-The pictures are drawn by Chromium's software renderer, so your GPU does not change them. A new Playwright may: commit that
-upgrade on its own.
+Chromium’s software renderer draws the test images. Upgrade Playwright separately because
+it can change pixels. [CI](.github/workflows/check.yml) tests Windows, Linux and Rust 1.88.
+[A weekly check](.github/workflows/weekly.yml) reviews dependency advisories.
 
-[CI](.github/workflows/check.yml) runs the checks on Windows and Linux, and builds the crate with Rust 1.88. [A weekly
-run](.github/workflows/weekly.yml) looks for new advisories.
+## Submitting changes
 
-Use models and textures you made yourself. Do not commit a game's files or a path from your machine. You can list words that
-must not reach the repository in `local/unsaid.txt`, one a line: Git ignores that file, and the tests read it.
+Keep each change with its tests and documentation. Use a present-tense
+[Conventional Commit](https://www.conventionalcommits.org) subject of at most 72 characters.
+Explain the reason, visible differences, verification and any performance impact.
+For user-visible features, fixes or performance changes, include a `Release-note`
+trailer of at most 140 characters.
 
-## Commits
-
-One commit holds one whole change, with its tests and docs. The subject is a [Conventional
-Commit](https://www.conventionalcommits.org) of at most 72 characters: `type(scope): what is now true`. The type is `feat`,
-`fix`, `perf`, `refactor`, `docs`, `test`, `build`, `ci`, `chore` or `revert`. The scope is a folder of `src`, `scena-wire`,
-`playground`, `bench` or a doc, in lower case; it can be left out. Do not use `!`.
-
-The body gives the cause, the times before and after if speed is the point, which pictures changed and why, and what was
-left out. The trailers follow:
-
-| Trailer | When |
-| :--- | :--- |
-| `Release-note` | on a `feat`, `fix` or `perf` that a program would notice: one sentence of at most 140 characters |
-| `Issue`, `Regressed-by` | when the commit answers one |
-| `Reviewed` | on every commit on `main`, last: the reviews that took place. The maintainer who merges it adds this |
-
-Do not add lines that credit a tool.
-
-A contribution is under [GPL-3.0-or-later](LICENSE). If you bring in code from elsewhere, keep its notices and name it in
-[NOTICES](NOTICES.md).
+Generate test data in code. Keep third-party models, textures and machine paths out
+of Git. Confirm permission for screenshots and credit their sources in [Notices](NOTICES.md).
+Contributions use [GPL-3.0-or-later](LICENSE). Preserve third-party licence notices.

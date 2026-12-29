@@ -197,3 +197,33 @@ export async function resized() {
   viewer.canvas.style.width = "200px";
   return { before, after, unchanged: await again };
 }
+
+export async function exposure() {
+  const grey = flat("grey", "vec3(0.125)");
+  const viewer = opened([grey]);
+  try {
+    await viewer.ready();
+    const draws = both(grey.material({ colour: [0.25, 0.25, 0.25] }));
+    const draw = (finish: Frame["finish"], show?: Frame["show"]) => viewer.draw(framed(draws, { finish, show }));
+    const pixel = (finish: Frame["finish"], show?: Frame["show"]) => {
+      draw(finish, show);
+      return middle(viewer);
+    };
+    const up = { tone: false, exposure: 1 };
+    const glow = { ...up, bloom: { threshold: 0.2, strength: 1, halo: 0 } };
+    const green = { tone: false, balance: [1, 2, 1] as const };
+    const grade = { ...up, balance: [2, 0.5, 0] as const };
+    return {
+      base: await pixel({ tone: false }), up: await pixel(up), grade: await pixel(grade),
+      green: await pixel(green), greenBloom: await pixel({ ...green, bloom: glow.bloom }),
+      shown: await pixel(grade, { channel: null }), texture: await pixel({}, { channel: null }),
+      bloom: await pixel(glow), below: await pixel({ ...glow, exposure: 0 }),
+      unlit: await pixel(grade, "unlit"), source: await pixel({}, "unlit"),
+      missing: why(() => draw({ balance: null } as unknown as Frame["finish"])),
+      invalid: why(() => draw({ exposure: Infinity })), negative: why(() => draw({ balance: [1, -1, 1] })),
+      restored: await pixel({ tone: false }),
+    };
+  } finally {
+    viewer.dispose();
+  }
+}

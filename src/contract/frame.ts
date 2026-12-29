@@ -20,7 +20,7 @@ export type Frame = {
   readonly morphs?: Readonly<Record<string, ReadonlyMap<string, number>>>;
   /** A line around every draw. None by default. */
   readonly outline?: Outline;
-  /** Bloom, floor and tone curve. Only the tone curve by default. */
+  /** Final colour, bloom and floor. Only the tone curve by default. Ignored in debug views. */
   readonly finish?: Finish;
   /**
    * A debug view instead of the shading: the unlit colour, or each draw's `shown` texture. `channel: null` shows all
@@ -79,6 +79,10 @@ export type Outline = {
 
 /** Effects applied to the whole picture. */
 export type Finish = {
+  /** Exposure in stops before bloom and tone mapping. Defaults to zero. Values outside [-16, 16] throw a ScenaError. */
+  readonly exposure?: number;
+  /** Linear RGB multipliers before bloom. Defaults to white. Each must be finite and in [0, 8] or drawing throws. */
+  readonly balance?: Vec3;
   /** Brightness over `threshold` spreads with `strength`. `halo` multiplies it outside the shape. */
   readonly bloom?: { readonly threshold: number; readonly strength: number; readonly halo?: number };
   /** Strength of the floor's reflection. */

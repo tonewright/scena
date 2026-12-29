@@ -4,6 +4,7 @@ What changed for a program that uses Scena, newest first. Nothing is released ye
 
 ## Unreleased
 
+- Set exposure in stops and linear RGB balance on a frame. Both affect bloom and leave inspection views unchanged.
 - Add silhouette and contact shadow queries for shadings and an optional soft inner outline.
 - Contact shadows respect each draw's shadow setting. Moving the key light reuses visible depth and ambient occlusion.
 - First version.

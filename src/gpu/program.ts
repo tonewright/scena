@@ -1,4 +1,5 @@
 import { ScenaError } from "../contract/error.ts";
+import type { Vec3 } from "../math/vector.ts";
 import { BLOCKS, UNITS } from "../glsl/units.ts";
 
 const COMPLETION = 0x91b1;
@@ -20,7 +21,7 @@ export class Program {
   private readonly made: WebGLProgram;
   private shaders: WebGLShader[];
   private readonly places = new Map<string, WebGLUniformLocation | null>();
-  private readonly sent = new Map<string, number>();
+  private readonly sent = new Map<string, number | Vec3>();
   /** Why it did not compile; null if it has not failed. */
   failed: ScenaError | null = null;
   ready = false;
@@ -82,6 +83,13 @@ export class Program {
 
   vec2(name: string, x: number, y: number): void {
     this.gl.uniform2f(this.at(name), x, y);
+  }
+
+  vec3(name: string, x: number, y: number, z: number): void {
+    const last = this.sent.get(name);
+    if (typeof last === "object" && last[0] === x && last[1] === y && last[2] === z) return;
+    this.gl.uniform3f(this.at(name), x, y, z);
+    this.sent.set(name, [x, y, z]);
   }
 
   vec4(name: string, [x, y, z, w]: readonly [number, number, number, number]): void {

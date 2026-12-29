@@ -1,3 +1,4 @@
+import { ScenaError } from "../contract/error.ts";
 import type { Finish } from "../contract/frame.ts";
 import { covering, type Gpu } from "../gpu/gpu.ts";
 import type { Program } from "../gpu/program.ts";
@@ -8,16 +9,19 @@ import type { Pass } from "./pass.ts";
 
 // The bloom is blurred at an eighth of the picture's size.
 const SHRINK = 8;
+const WHITE = [1, 1, 1] as const;
 
 const BRIGHT = `${HEAD}
 in vec2 uv;
 uniform sampler2D picture;
 uniform float threshold;
+uniform vec3 gain;
 out vec4 bright;
 
 void main() {
   vec3 c = texture(picture, uv).rgb;
-  float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  // Keep the blur in scene units so the exposure cannot overflow its half-float buffer.
+  float luma = dot(c * gain, vec3(0.2126, 0.7152, 0.0722));
   bright = vec4(c * (max(luma - threshold, 0.0) / max(luma, 1e-4)), 1.0);
 }`;
 
@@ -44,6 +48,7 @@ uniform float halo;
 uniform float mirror;
 uniform float ground;
 uniform int tone;
+uniform vec3 gain;
 ${COLOUR}
 out vec4 finished;
 
@@ -64,6 +69,7 @@ vec4 mirrored() {
 }
 
 vec3 seen(vec3 light) {
+  light *= gain;
   return tone == 1 ? scena_tone(light) : clamp(light, 0.0, 1.0);
 }
 
@@ -131,9 +137,11 @@ export class Finisher implements Pass {
   }
 
   /** Draw the final picture to the canvas. `ground` is the height of the floor in the picture. */
-  end({ bloom, floor = 0, tone = true }: Finish, ground: number): void {
+  end({ bloom, floor = 0, tone = true, exposure = 0, balance = WHITE }: Finish, ground: number): void {
     const { gpu, buffers } = this;
     if (!buffers) return;
+    const scale = 2 ** exposure;
+    const red = balance[0] * scale, green = balance[1] * scale, blue = balance[2] * scale;
     const { gl } = gpu;
     const { width, height, drawn, whole, small, textures: [picture, ...blurred] } = buffers;
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, drawn.target);
@@ -147,6 +155,7 @@ export class Finisher implements Pass {
       gpu.onto(small[0], across, down);
       gpu.bind(READS.picture, picture);
       gpu.use(this.bright);
+      this.bright.vec3("gain", red, green, blue);
       this.bright.float("threshold", bloom.threshold);
       gpu.cover(this.bright);
       for (const [from, to, x, y] of [[0, 1, 1 / across, 0], [1, 0, 0, 1 / down]] as const) {
@@ -162,6 +171,7 @@ export class Finisher implements Pass {
     gpu.bind(READS.picture, picture);
     gpu.bind(READS.bloom, blurred[0]);
     gpu.use(this.last);
+    this.last.vec3("gain", red, green, blue);
     this.last.float("strength", bloom?.strength ?? 0);
     this.last.float("halo", bloom?.halo ?? 1);
     this.last.float("mirror", floor);
@@ -197,6 +207,20 @@ export class Finisher implements Pass {
     const [one, other] = [0, 1].map(() => picture(gpu, gl.RGBA16F, across, down, gl.LINEAR));
     return (this.buffers = { width, height, drawn, whole: targetOf(gpu, whole), small: [targetOf(gpu, one), targetOf(gpu, other)], textures: [whole, one, other] });
   }
+}
+
+/** Reject invalid colour settings before the first draw of a lit frame. */
+export function checkFinish({ exposure = 0, balance = WHITE }: Finish): void {
+  if (!Number.isFinite(exposure) || Math.abs(exposure) > 16) {
+    throw new ScenaError("Exposure must be between -16 and 16 stops.");
+  }
+  if (!balance || balance.length !== 3 || !validGain(balance[0]) || !validGain(balance[1]) || !validGain(balance[2])) {
+    throw new ScenaError("Colour balance needs three linear multipliers between 0 and 8.");
+  }
+}
+
+function validGain(value: number): boolean {
+  return Number.isFinite(value) && value >= 0 && value <= 8;
 }
 
 function shrunk(width: number, height: number): [number, number] {

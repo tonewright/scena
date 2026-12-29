@@ -56,6 +56,24 @@ describe("a viewer", { timeout: 60_000 }, () => {
     expect(opened.said).toEqual([]);
   });
 
+  it("applies exposure and colour balance in linear light before bloom", async () => {
+    const result = await tried("exposure");
+    expect(result.base).toEqual([99, 99, 99, 255]);
+    expect(result.up).toEqual([137, 137, 137, 255]);
+    expect(result.grade).toEqual([188, 99, 0, 255]);
+    expect(result.bloom[0]).toBeGreaterThan(result.up[0]);
+    expect(result.bloom[0]).toBeLessThanOrEqual(149);
+    expect(result.greenBloom[1]).toBeGreaterThan(result.green[1]);
+    expect(result.shown).toEqual(result.texture);
+    expect(result.missing).toMatch(/balance/i);
+    expect(result.below).toEqual(result.base);
+    expect(result.unlit).toEqual(result.source);
+    expect(result.invalid).toMatch(/exposure/i);
+    expect(result.negative).toMatch(/balance/i);
+    expect(result.restored).toEqual(result.base);
+    expect(opened.said).toEqual([]);
+  });
+
   it("redraws only what changed", async () => {
     const { same, lit, relit, turned, reshaped, bare } = await tried("work");
     // Only the two draws and their two outlines: the shadow, occlusion and the rest are not redrawn.

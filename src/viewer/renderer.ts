@@ -7,7 +7,7 @@ import { Textures } from "../gpu/textures.ts";
 import { centreOf } from "../math/box.ts";
 import { apply, IDENTITY, multiply } from "../math/matrix.ts";
 import type { Vec3 } from "../math/vector.ts";
-import { Finisher } from "../passes/finish.ts";
+import { checkFinish, Finisher } from "../passes/finish.ts";
 import { Heats } from "../passes/heat.ts";
 import { LineSets } from "../passes/lines.ts";
 import { Memo } from "../passes/memo.ts";
@@ -85,6 +85,7 @@ export class Renderer {
     if (!wanted || this.isWaiting(frame)) return false;
     const { gl, gpu, textures } = this;
     const lit = frame.show === undefined;
+    if (lit && frame.finish) checkFinish(frame.finish);
     const outlined = lit && frame.outline !== undefined;
     const inked = outlined && frame.outline?.inside !== false;
     const over = (kind: Overlay["kind"]) => frame.over?.some((one) => one.kind === kind) ?? false;

@@ -1,6 +1,6 @@
 # Scena's design
 
-**Status:** built, 2026-12-27. What belongs in Scena, its source folders, and its decisions with the alternatives rejected. The [roadmap](../ROADMAP.md) has what may come next.
+**Status:** built, 2026-12-29. What belongs in Scena, its source folders, and its decisions with the alternatives rejected. The [roadmap](../ROADMAP.md) has what may come next.
 
 ## Scope
 
@@ -102,3 +102,8 @@ separate entry points, loaded only when imported.
     This keeps visible surfaces in the silhouette without letting them cast contact shadows.
     The optional soft inner line filters depth and normal changes along four axes before blending. A blur of the
     finished image would soften texture detail and change coverage.
+19. **Exposure and colour balance belong to the frame.** Multiply linear RGB by `2 ** exposure` and the three
+    `balance` factors before the bloom threshold and the tone curve. The blur stores scene values so bright exposures
+    stay within the buffer's range. The last pass applies the multiplier once to the combined light, including
+    reflections. Heat maps receive the same finish. Line overlays and `Frame.show` views skip it.
+    *Rejected: adjusting individual lights, which misses emissive surfaces, and grading the canvas, which cannot recover clipped highlights or change bloom.*

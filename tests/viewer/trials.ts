@@ -378,3 +378,40 @@ export async function movingLines() {
     viewer.dispose();
   }
 }
+
+export async function edgeFilter() {
+  const pattern = flat("pattern", "vec3(float(white && p.y != p.x + 22.0))", `
+    vec2 p = floor(gl_FragCoord.xy) - vec2(50.0, 80.0);
+    bool white = dot(p, p) < 0.1 || p.x == 9.0 || p.y > 12.0 + p.x * 0.5;
+  `);
+  const viewer = opened([pattern]);
+  try {
+    await viewer.ready();
+    const read = async (smoothEdges: boolean, show?: Frame["show"]) => {
+      viewer.draw(framed(both(pattern.material()), { finish: { tone: false, smoothEdges }, show }));
+      return (await viewer.capture())!.data;
+    };
+    const first = await read(false), filtered = await read(true);
+    const hotspot = async (exposure: number) => {
+      viewer.draw(framed(both(pattern.material()), { finish: { exposure, smoothEdges: true } }));
+      return (await viewer.capture())!.data;
+    };
+    const bright = await hotspot(2), brighter = await hotspot(7);
+    const plain = await read(false, "unlit"), inspect = await read(true, "unlit");
+    const at = (x: number, y = 80) => 4 * ((SIZE.height - 1 - y) * SIZE.width + x);
+    const dot = at(50);
+    let softened = 0;
+    for (let i = 0; i < first.length; i += 4) {
+      if (first[i + 3] === 255 && first[i] !== filtered[i]) softened++;
+    }
+    return {
+      bounded: bright[dot] === brighter[dot] && bright[dot] < 225,
+      peak: first[dot], reduced: filtered[dot], line: filtered[at(59)], softened,
+      diagonal: filtered[at(50, 102)], beside: filtered[at(52, 102)],
+      coverage: first.every((value, i) => i % 4 !== 3 || filtered[i] === value),
+      inspection: plain.every((value, i) => inspect[i] === value),
+    };
+  } finally {
+    viewer.dispose();
+  }
+}

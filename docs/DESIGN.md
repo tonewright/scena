@@ -133,3 +133,9 @@ separate entry points, loaded only when imported.
 24. **Perspective outlines follow the projected normal in pixel space.** The offset fades as its direction
     becomes undefined. Existing outlines keep their original projection. *Rejected: a blur after the surface
     pass, which also changes texture detail and leaves the direction unstable.*
+25. **Optional edge smoothing runs in the finish pass.** With `finish.smoothEdges`, compare display brightness on
+    both axes and check the diagonals where both axes vary. Blend toward the quieter axis only at discontinuities.
+    The filter reads up to eight neighbours, reusing the centre's bloom. Clamp display light before blending so
+    a bright point cannot bleach its neighbours. Leave partial coverage and inspection views alone. It can soften
+    texture detail and isolated highlights, so it defaults to off. *Rejected: accumulating previous frames, which
+    needs motion information and can leave trails when the caller edits the model.*

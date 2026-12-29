@@ -68,6 +68,7 @@ uniform float halo;
 uniform float mirror;
 uniform float ground;
 uniform int tone;
+uniform bool smooth_edges;
 uniform vec3 gain;
 ${COLOUR}
 out vec4 finished;
@@ -94,12 +95,49 @@ vec3 seen(vec3 light) {
   return tone == 1 ? scena_tone(light) : clamp(light, 0.0, 1.0);
 }
 
+// Work in bounded display light so a single HDR highlight cannot spill
+// onto adjacent pixels. Leave multisample coverage at silhouettes intact.
+vec3 neighbour(vec2 offset, vec3 centre, vec3 spill) {
+  vec4 sample_colour = textureLod(picture, uv + offset, 0.0);
+  return sample_colour.a < 0.001 ? clamp(seen(sample_colour.rgb + spill), 0.0, 1.0) : centre;
+}
+
+float brightness(vec3 colour) {
+  return sqrt(max(0.0, dot(colour, vec3(0.2126, 0.7152, 0.0722))));
+}
+
+vec3 smooth_steps(vec3 centre, vec3 spill) {
+  vec2 step_uv = 1.0 / vec2(textureSize(picture, 0));
+  vec3 left = neighbour(vec2(-step_uv.x, 0.0), centre, spill);
+  vec3 right = neighbour(vec2(step_uv.x, 0.0), centre, spill);
+  vec3 up = neighbour(vec2(0.0, step_uv.y), centre, spill);
+  vec3 down = neighbour(vec2(0.0, -step_uv.y), centre, spill);
+  float level = brightness(centre);
+  float x = abs(brightness(left) - level) + abs(brightness(right) - level);
+  float y = abs(brightness(up) - level) + abs(brightness(down) - level);
+  // A continuous stroke has a quiet axis. At a stair step favour the
+  // quieter pair, easing toward all four neighbours at an isolated pixel.
+  if (min(x, y) <= 0.035) return centre;
+  // A one-pixel diagonal has no continuation on either axis.
+  vec2 other = vec2(step_uv.x, -step_uv.y);
+  float a = abs(brightness(neighbour(step_uv, centre, spill)) - level)
+          + abs(brightness(neighbour(-step_uv, centre, spill)) - level);
+  float b = abs(brightness(neighbour(other, centre, spill)) - level)
+          + abs(brightness(neighbour(-other, centre, spill)) - level);
+  float amount = smoothstep(0.035, 0.19, min(min(x, y), min(a, b)));
+  float along = (y + 0.01) / (x + y + 0.02);
+  vec3 mean = mix(up + down, left + right, along) * 0.5;
+  return mix(centre, mean, 0.40 * amount);
+}
+
 void main() {
   vec4 c = drawn_at(uv);
+  bool opaque = c.a > 0.999;
   if (mirror > 0.0 && uv.y < ground) c += mirrored() * (1.0 - clamp(c.a, 0.0, 1.0));
   float there = clamp(c.a, 0.0, 1.0);
   vec3 spill = strength > 0.0 ? texture(bloom, uv).rgb * strength : vec3(0.0);
   vec3 lit = seen(c.rgb / max(c.a, 1e-4) + spill) * there;
+  if (smooth_edges && opaque) lit = smooth_steps(clamp(lit, 0.0, 1.0), spill);
   if (strength > 0.0 && halo != 0.0) lit += seen(spill * halo) * (1.0 - there);
   // Browsers blend in sRGB, which darkens transparent areas. The output is the colour the light has over black, with
   // enough alpha to hold it.
@@ -159,7 +197,7 @@ export class Finisher implements Pass {
   }
 
   /** Draw the final picture to the canvas. `ground` is the height of the floor in the picture. */
-  end({ bloom, floor = 0, tone = true, exposure = 0, balance = WHITE }: Finish, ground: number): void {
+  end({ bloom, smoothEdges = false, floor = 0, tone = true, exposure = 0, balance = WHITE }: Finish, ground: number): void {
     const { gpu, buffers } = this;
     if (!buffers) return;
     const scale = 2 ** exposure;
@@ -199,6 +237,7 @@ export class Finisher implements Pass {
     this.last.float("halo", bloom?.halo ?? 1);
     this.last.float("mirror", floor);
     this.last.float("ground", ground);
+    this.last.int("smooth_edges", smoothEdges ? 1 : 0);
     this.last.int("tone", tone === "filmic" ? 2 : tone ? 1 : 0);
     gpu.cover(this.last);
   }
@@ -233,7 +272,8 @@ export class Finisher implements Pass {
 }
 
 /** Reject invalid colour settings before the first draw of a lit frame. */
-export function checkFinish({ exposure = 0, balance = WHITE, tone = true, bloom }: Finish): void {
+export function checkFinish({ exposure = 0, balance = WHITE, tone = true, bloom, smoothEdges = false }: Finish): void {
+  if (typeof smoothEdges !== "boolean") throw new ScenaError("smoothEdges must be a boolean.");
   if (typeof tone !== "boolean" && tone !== "filmic") throw new ScenaError("Tone must be true, false or filmic.");
   if (bloom && bloom.knee !== undefined) {
     const { knee, threshold } = bloom;

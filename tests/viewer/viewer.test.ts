@@ -19,6 +19,20 @@ async function tried<K extends keyof Trials>(name: K): Promise<Awaited<ReturnTyp
 }
 
 describe("a viewer", { timeout: 60_000 }, () => {
+  it("softens isolated steps but preserves a one-pixel straight line, coverage and inspection", async () => {
+    const { peak, reduced, line, diagonal, beside, softened, coverage, inspection, bounded } = await tried("edgeFilter");
+    expect(peak).toBe(255);
+    expect(reduced).toBeLessThan(225);
+    expect(line).toBe(255);
+    expect(diagonal).toBe(0);
+    expect(beside).toBe(255);
+    expect(softened).toBeGreaterThan(30);
+    expect(bounded).toBe(true);
+    expect(coverage).toBe(true);
+    expect(inspection).toBe(true);
+    expect(opened.said).toEqual([]);
+  });
+
   it("limits inner stroke jumps during a small translation", async () => {
     const { peak, changes, replay } = await tried("movingLines");
     expect(changes).toBeGreaterThan(0);

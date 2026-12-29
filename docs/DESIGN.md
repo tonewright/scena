@@ -27,6 +27,7 @@ Each folder of `src` may import only from folders above it in this table. The ex
 | `math` | vectors, matrices, boxes |
 | `contract` | the types a caller writes: mesh, texture, shading, frame |
 | `colour` | sRGB and linear light |
+| `examples` | optional, generated scene data for the examples |
 | `camera`, `keys`, `glsl` | the orbit camera and its pointer controls; applying shape keys; GLSL shared by every shader |
 | `gpu` | the WebGL context and its bindings; programs, textures, geometry, render targets |
 | `passes` | one file per pass. Each draws a `Stage`: a frame with its meshes posed and its draws resolved |
@@ -98,3 +99,6 @@ separate entry points, loaded only when imported.
     *Rejected: an extra depth pass or another sampler, which would reduce the number of textures a material can use.*
     The optional soft inner line filters depth and normal changes along four axes before blending. A blur of the
     finished image would soften texture detail and change coverage.
+19. **An example can share a model without shipping one in the viewer.** The optional
+    `@tonewright/scena/examples/portrait` entry builds meshes and textures in a browser. It imports only data contracts.
+    *Rejected: adding a model to the main entry, or copying it into each project that demonstrates a shading.*

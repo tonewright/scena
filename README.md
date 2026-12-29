@@ -17,9 +17,9 @@
   <a href="docs/DESIGN.md">Design</a>
 </p>
 
-![Three knots: a plain glossy red one, a two-tone cel-shaded yellow one with ink outlines, and a teal one like velvet](docs/images/hero.png)
+![A blue-haired portrait in cel shading with soft outlines and polished jewellery](docs/images/hero.png)
 
-*One mesh with three shadings. The second and the third take about ten lines of GLSL each.*
+*Run `npm run hero` for the [portrait example](tests/pictures/portrait.ts) with [generated meshes and textures](src/examples/portrait.ts).*
 
 You pass meshes and textures as typed arrays, and a few lines of GLSL for the look of each part. Scena adds the camera,
 shadows, ambient occlusion, outlines, bloom, picking and overlays. It is for viewers and tools that show models from games.

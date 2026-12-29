@@ -5,11 +5,11 @@ import { PNG } from "pngjs";
 import { open } from "../../tests/browser.ts";
 
 /** `npm run hero`: draws the README's picture on its background. */
-const PAPER = [244, 240, 232] as const;
+const PAPER = [10, 13, 30] as const;
 const FOLDER = fileURLToPath(new URL("./", import.meta.url));
 
 const { page, close } = await open("tests/pictures", "draw");
-const { width, height, data } = await page.evaluate(() => window.draw("hero", 640, 250));
+const { width, height, data } = await page.evaluate(() => window.draw("hero", 1200, 640));
 await close();
 const picture = new PNG({ width, height });
 const drawn = Buffer.from(data, "base64");

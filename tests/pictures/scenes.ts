@@ -1,4 +1,5 @@
 import { css, GLTF, layer, layered, orbit, plain, shading, STUDIO, type Box, type Draw, type Frame, type Mesh, type Viewer } from "../../src/index.ts";
+import { hero } from "./portrait.ts";
 import { knot, placed, sphere, square, texels } from "../shapes.ts";
 
 /** Adds a scene to a viewer and returns the frame to draw, on a canvas of `size` CSS pixels. */
@@ -142,11 +143,7 @@ vec3 shade(Surface s, Light l) {
     };
   },
 
-  "hero": (viewer, size) => {
-    const { draws, ...frame } = SCENES["three looks"](viewer, size);
-    const box: Box = { min: [-5.4, -0.8, -1.75], max: [5.4, 0.8, 1.55] };
-    return { ...frame, ...facing(box, size, -0.06), draws: draws.slice(1), finish: { floor: 0.3 } };
-  },
+  hero,
 
   "layers and their lines": (viewer, size) => {
     const [filmed, both, filmedPlain] = [layered(wool, film), layered(wool, film, rime), layered(plain, film)];

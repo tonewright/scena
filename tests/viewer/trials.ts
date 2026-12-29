@@ -15,7 +15,7 @@ export async function picks() {
   return { answers, sides: left[0] < right[0], off, box: viewer.box("left", { mesh: "right", place: placed([0, 0, 5]) }), none: viewer.box("nobody") };
 }
 
-/** Which work each kind of change causes. */
+/** Count depth and occlusion passes as the shading changes. */
 export async function depthOnly() {
   const edge = flat("edge", "vec3(silhouette(s.normal, 3.0))");
   const shade = flat("shade", "vec3(closed())");
@@ -31,6 +31,7 @@ export async function depthOnly() {
   }
 }
 
+/** Which work each kind of change causes. */
 export async function work() {
   const bare = flat("bare", "s.colour");
   const viewer = opened([plain, bare]);

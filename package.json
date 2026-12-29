@@ -16,6 +16,10 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./examples/portrait": {
+      "types": "./dist/examples/portrait.d.ts",
+      "default": "./dist/examples/portrait.js"
+    },
     "./flat": {
       "types": "./dist/flat/index.d.ts",
       "default": "./dist/flat/index.js"

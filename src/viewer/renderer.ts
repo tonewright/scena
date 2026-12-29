@@ -143,7 +143,7 @@ export class Renderer {
     this.surfaces.sweep();
     if (inked && closed && frame.outline) this.relief.ink(frame.outline);
     this.heats.draw(now, this.meshes, textures);
-    this.finisher.end(lit ? (frame.finish ?? {}) : { tone: false }, groundOf(now));
+    this.finisher.end(lit ? (frame.finish ?? {}) : { tone: false }, groundOf(now), size.scale);
     this.lines.draw(now, this.meshes);
     gpu.array(null);
     this.last = now;

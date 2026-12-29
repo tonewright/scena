@@ -81,7 +81,7 @@ export type Outline = {
 
 /** Effects applied to the whole picture. */
 export type Finish = {
-  /** Soften jagged steps inside opaque surfaces after tone mapping. Off by default. */
+  /** Soften interior steps and reduce coverage patterns at fractional scales. Off by default. */
   readonly smoothEdges?: boolean;
   /** Exposure in stops before bloom and tone mapping. Defaults to zero. Values outside [-16, 16] throw a ScenaError. */
   readonly exposure?: number;

@@ -69,6 +69,7 @@ uniform float mirror;
 uniform float ground;
 uniform int tone;
 uniform bool smooth_edges;
+uniform bool fractional;
 uniform vec3 gain;
 ${COLOUR}
 out vec4 finished;
@@ -130,8 +131,27 @@ vec3 smooth_steps(vec3 centre, vec3 spill) {
   return mix(centre, mean, 0.40 * amount);
 }
 
+// At fractional scales the canvas resamples the four coverage phases
+// unevenly. Each half-texel offset averages one period. Require all
+// four periods to agree before changing coverage, preserving edges.
+vec4 resolve_coverage(vec4 c) {
+  vec2 step_uv = 0.5 / vec2(textureSize(picture, 0));
+  vec2 other = vec2(step_uv.x, -step_uv.y);
+  vec4 a = vec4(textureLod(picture, uv + step_uv, 0.0).a, textureLod(picture, uv - step_uv, 0.0).a,
+                textureLod(picture, uv + other, 0.0).a, textureLod(picture, uv - other, 0.0).a);
+  float span = max(max(a.x, a.y), max(a.z, a.w)) - min(min(a.x, a.y), min(a.z, a.w));
+  float mean = 1.0 - dot(a, vec4(0.25));
+  float weight = 1.0 - smoothstep(0.001, 0.0625, span);
+  // An empty phase has no colour to rescale. Leave sparse periods and
+  // isolated silhouette samples alone. A full phase can still contribute.
+  weight *= smoothstep(0.20, 0.25, mean);
+  weight *= 1.0 - smoothstep(0.19, 0.25, abs(c.a - mean));
+  return c * (mix(c.a, mean, weight) / c.a);
+}
+
 void main() {
   vec4 c = drawn_at(uv);
+  if (smooth_edges && fractional && c.a > 0.001) c = resolve_coverage(c);
   bool opaque = c.a > 0.999;
   if (mirror > 0.0 && uv.y < ground) c += mirrored() * (1.0 - clamp(c.a, 0.0, 1.0));
   float there = clamp(c.a, 0.0, 1.0);
@@ -197,7 +217,7 @@ export class Finisher implements Pass {
   }
 
   /** Draw the final picture to the canvas. `ground` is the height of the floor in the picture. */
-  end({ bloom, smoothEdges = false, floor = 0, tone = true, exposure = 0, balance = WHITE }: Finish, ground: number): void {
+  end({ bloom, smoothEdges = false, floor = 0, tone = true, exposure = 0, balance = WHITE }: Finish, ground: number, pixelScale: number): void {
     const { gpu, buffers } = this;
     if (!buffers) return;
     const scale = 2 ** exposure;
@@ -238,6 +258,7 @@ export class Finisher implements Pass {
     this.last.float("mirror", floor);
     this.last.float("ground", ground);
     this.last.int("smooth_edges", smoothEdges ? 1 : 0);
+    this.last.int("fractional", Number.isInteger(pixelScale) ? 0 : 1);
     this.last.int("tone", tone === "filmic" ? 2 : tone ? 1 : 0);
     gpu.cover(this.last);
   }

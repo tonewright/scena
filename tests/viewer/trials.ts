@@ -450,3 +450,36 @@ export async function coveredDetail() {
     viewer.dispose();
   }
 }
+
+export async function fractionalCoverage() {
+  const panel = flat("panel", "vec3(0.08)");
+  const results = [];
+  for (const scale of [1.25, 1.5, 1.75, 2]) {
+    const viewer = opened([panel], false, scale);
+    try {
+      await viewer.ready();
+      for (const opacity of [0.39, 0.87]) {
+        const read = async (smoothEdges: boolean) => {
+          viewer.draw(framed(both(panel.material({ opacity })), { finish: { smoothEdges, tone: false } }));
+          return (await viewer.capture())!;
+        };
+        const before = await read(false);
+        const after = await read(true);
+        const patch = (data: Uint8Array | Uint8ClampedArray) => {
+          const values = [];
+          for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+            const offset = (before.height / 2 + y - 8) * before.width + Math.floor(before.width / 4) + x - 8;
+            values.push(data[offset * 4 + 3]);
+          }
+          const mean = values.reduce((a, b) => a + b) / values.length;
+          return { span: Math.max(...values) - Math.min(...values), mean };
+        };
+        const shape = before.data.every((v, i) => i % 4 !== 3 || (v === 0) === (after.data[i] === 0));
+        results.push({ scale, shape, raw: patch(before.data), smooth: patch(after.data) });
+      }
+    } finally {
+      viewer.dispose();
+    }
+  }
+  return results;
+}

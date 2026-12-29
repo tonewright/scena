@@ -6,12 +6,12 @@ export const SIZE = { width: 200, height: 160 };
 export const flat = (name: string, colour: string, more = "") => shading({ name, shade: `vec3 shade(Surface s, Light l) { ${more} return ${colour}; }` });
 
 /** `beside` keeps the earlier canvases in the page. */
-export function opened(shadings: readonly Shading[] = [plain], beside = false): Viewer {
+export function opened(shadings: readonly Shading[] = [plain], beside = false, scale = 1): Viewer {
   const canvas = document.createElement("canvas");
   canvas.style.cssText = `display: block; width: ${SIZE.width}px; height: ${SIZE.height}px`;
   if (!beside) document.body.replaceChildren();
   document.body.append(canvas);
-  const viewer = new Viewer(canvas, { shadings, scale: 1 });
+  const viewer = new Viewer(canvas, { shadings, scale });
   viewer.mesh("left", sphere(0.8, [1, 0, 0], 16));
   viewer.mesh("right", sphere(0.8, [-1, 0, 0], 16));
   return viewer;

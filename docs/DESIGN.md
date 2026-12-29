@@ -137,7 +137,10 @@ separate entry points, loaded only when imported.
     pass, which also changes texture detail and leaves the direction unstable.*
 25. **Optional edge smoothing runs in the finish pass.** With `finish.smoothEdges`, compare display brightness on
     both axes and check the diagonals where both axes vary. Blend toward the quieter axis only at discontinuities.
-    The filter reads up to eight neighbours, reusing the centre's bloom. Clamp display light before blending so
-    a bright point cannot bleach its neighbours. Leave partial coverage and inspection views alone. It can soften
-    texture detail and isolated highlights, so it defaults to off. *Rejected: accumulating previous frames, which
+    The brightness filter reads up to eight neighbours, reusing the centre's bloom. Clamp display light before blending so
+    a bright point cannot bleach its neighbours. At fractional scales, partial coverage can show the 2 by 2 dither
+    pattern when the canvas resamples it. For nonempty pixels, take four additional bilinear samples to compare
+    overlapping periods. Rescale premultiplied colour and alpha together only where their means agree.
+    Skip sparse areas, where some phases would be empty. Inspection views bypass both filters. Smoothing
+    can soften texture detail and isolated highlights, so it defaults to off. *Rejected: accumulating previous frames, which
     needs motion information and can leave trails when the caller edits the model.*

@@ -119,3 +119,19 @@ export async function stretched() {
   await viewer.ready();
   return { early, width: viewer.canvas.width, old };
 }
+
+export async function consecutiveUploads() {
+  const { viewer, sent } = await loading();
+  try {
+    const sheet = (height: number): Texture => ({
+      width: 2048, height, format: "rgba8", srgb: true, data: new Uint8Array(2048 * height * 4),
+    });
+    viewer.texture("first", sheet(1792));
+    await viewer.ready();
+    viewer.texture("next", sheet(1024));
+    await viewer.ready();
+    return { most: sent.most, all: sent.all };
+  } finally {
+    viewer.dispose();
+  }
+}

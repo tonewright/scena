@@ -30,12 +30,12 @@ export class Geometry {
   private readonly tangents: WebGLBuffer | null;
   private readonly wide: boolean;
   private shape: Shape | null = null;
-  private weights: ReadonlyMap<string, number> | undefined;
+  private weights: ReadonlyMap<string, number> | undefined | null = null;
   private pose: Float32Array | undefined;
   private readonly skinned: boolean;
   /** What shape keys are added to. Copied, or a mesh would keep the whole buffer it arrived in alive. */
   private readonly rest: { readonly positions: Float32Array; readonly normals: Int8Array; readonly tangents: Int8Array };
-  private palette: { texture: WebGLTexture; rows: number } | null = null;
+  private palette: { texture: WebGLTexture; capacity: number } | null = null;
   private bones = 0;
 
   constructor(private readonly gpu: Gpu, private readonly name: string, mesh: Mesh) {
@@ -108,13 +108,13 @@ export class Geometry {
     for (const laid of back) this.lay(laid);
     if (back.length > 0) this.version = ++changes;
     this.shape = new Shape(this.rest.positions, this.rest, keys);
-    this.weights = undefined;
+    this.weights = null;
   }
 
   key(name: string, run: KeyRun): void {
     if (!this.shape) throw new ScenaError(`The mesh ${this.name} has no keys.`, { code: "INVALID_MESH" });
     this.shape.write(name, run);
-    this.weights = undefined;
+    this.weights = null;
   }
 
   /**
@@ -122,17 +122,18 @@ export class Geometry {
    * one.
    */
   stand(pose: Float32Array | undefined, weights: ReadonlyMap<string, number> | undefined): void {
-    if (this.shape && (weights !== this.weights || weights === undefined)) {
+    if (this.shape && weights !== this.weights) {
       const laid = this.shape.at(weights ?? new Map());
       for (const run of laid) this.lay(run);
       if (laid.length > 0) this.version = ++changes;
       this.weights = weights;
     }
     if (pose === this.pose) return;
+    const bones = pose && this.skinned ? Math.floor(pose.length / 12) : 0;
+    if (pose && bones > 0) this.posed(pose, bones);
+    this.bones = bones;
     this.pose = pose;
     this.version = ++changes;
-    this.bones = pose && this.skinned ? Math.floor(pose.length / 12) : 0;
-    if (pose && this.bones > 0) this.posed(pose);
   }
 
   /** Bind its buffers and pose for a draw. Returns how many bones the pose has. */
@@ -162,7 +163,7 @@ export class Geometry {
     }
     if (indices.length % 3 !== 0) throw new ScenaError(`The mesh ${this.name} has ${indices.length} indices, which are not whole triangles.`, { code: "INVALID_MESH" });
     let last = -1;
-    for (const vertex of indices) if (vertex > last) last = vertex;
+    for (let i = 0; i < indices.length; i++) if (indices[i] > last) last = indices[i];
     if (last >= this.vertices) throw new ScenaError(`The mesh ${this.name} has ${this.vertices} vertices, and its indices refer to vertex ${last}.`, { code: "INVALID_MESH" });
   }
 
@@ -175,18 +176,23 @@ export class Geometry {
     }
   }
 
-  private posed(pose: Float32Array): void {
+  private posed(pose: Float32Array, bones: number): void {
     const { gl, gpu } = this;
-    const rows = Math.ceil(this.bones / BONES_A_ROW);
-    if (this.palette?.rows !== rows) {
+    const full = Math.floor(bones / BONES_A_ROW);
+    const tail = bones % BONES_A_ROW;
+    if (!this.palette || this.palette.capacity < bones) {
+      const capacity = Math.max(bones, (this.palette?.capacity ?? 0) * 2);
+      const width = Math.min(BONES_A_ROW, capacity);
+      const rows = Math.min(gpu.side, Math.ceil(capacity / BONES_A_ROW));
+      if (bones > rows * width) throw new ScenaError("The pose exceeds the GPU texture limit.", { code: "GPU_LIMIT" });
+      const texture = picture(gpu, gl.RGBA32F, width * 3, rows, gl.NEAREST);
       if (this.palette) gpu.forget(this.palette.texture);
-      this.palette = { texture: picture(gpu, gl.RGBA32F, BONES_A_ROW * 3, rows, gl.NEAREST), rows };
+      this.palette = { texture, capacity: width * rows };
     }
     gpu.edit(this.palette.texture);
-    for (let row = 0; row < rows; row++) {
-      const bones = Math.min(this.bones - row * BONES_A_ROW, BONES_A_ROW);
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, row, bones * 3, 1, gl.RGBA, gl.FLOAT, pose, row * BONES_A_ROW * 12);
-    }
+    // Each bone occupies three RGBA texels. Never pad or copy the final partial row.
+    if (full) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, BONES_A_ROW * 3, full, gl.RGBA, gl.FLOAT, pose);
+    if (tail) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, full, tail * 3, 1, gl.RGBA, gl.FLOAT, pose, full * BONES_A_ROW * 12);
   }
 
   private buffer(kind: number, data: ArrayBufferView): WebGLBuffer {

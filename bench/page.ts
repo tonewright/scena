@@ -8,6 +8,7 @@ export type Measured = {
   drawn: readonly [width: number, height: number];
   /** From an empty page to the first picture, compiling shaders and uploading everything. */
   open: number;
+  startup: { setup: number; waiting: number; firstDraw: number };
   /** The same model dropped and added again to the same viewer, until it is drawn. */
   reopen: number;
   /** The longest the page is held while the model is added. */
@@ -66,10 +67,13 @@ async function measure(frames: number): Promise<Measured> {
   const start = orbit.frame(whole, size);
   const still = orbit.camera(start, size.width / size.height, whole);
   const frame = (lit: number, more: Partial<Frame> = {}): Frame => ({ draws: draws(mesh.indices.length, materials, lit), camera: still, light: STUDIO, outline: { colour: css("#0e1013"), width: 1.4 }, finish: { bloom: { threshold: 1.1, strength: 0.6 } }, ...more });
+  const setup = performance.now() - begun;
   await viewer.ready();
+  const ready = performance.now() - begun;
   if (!viewer.draw(frame(-1))) throw Error("Incomplete benchmark frame.");
   drained();
   const open = performance.now() - begun;
+  const startup = { setup, waiting: ready - setup, firstDraw: open - ready };
 
   viewer.drop({ meshes: ["character"], textures: sheets.map(([name]) => name) });
   const longest = watched();
@@ -101,7 +105,7 @@ async function measure(frames: number): Promise<Measured> {
   const named = gl.getExtension("WEBGL_debug_renderer_info");
   const gpu = named ? (gl.getParameter(named.UNMASKED_RENDERER_WEBGL) as string) : "unknown";
   viewer.dispose();
-  return { gpu, drawn: [canvas.width, canvas.height], open, reopen, held, highlight, orbit: turned, pose: posed, reshape, pick: { page: median(asked), told: median(told) } };
+  return { gpu, drawn: [canvas.width, canvas.height], open, startup, reopen, held, highlight, orbit: turned, pose: posed, reshape, pick: { page: median(asked), told: median(told) } };
 }
 
 declare global {

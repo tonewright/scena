@@ -4,6 +4,9 @@ What changed for a program that uses Scena, newest first. Nothing is released ye
 
 ## Unreleased
 
+- Batch adjacent shape edits and full rows of a pose. Retry a pose after an allocation failure.
+- Reuse the texture upload buffer and keep the upload budget across consecutive `ready()` calls.
+
 - Accumulate ambient occlusion on a fixed grid for stable shadow transitions.
 - Separate multisample coverage from colour writes to reduce variation on repeated hardware draws.
 

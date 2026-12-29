@@ -4,17 +4,11 @@ import { HEAD } from "../glsl/chunks.ts";
 import { UNITS } from "../glsl/units.ts";
 import { BLOCK_FORMATS, bytesOf, formatsOf, levelsOf, sideOf, storedAs } from "./formats.ts";
 import { covering, type Gpu } from "./gpu.ts";
+import { allocate } from "./target.ts";
 import { Pace } from "./pace.ts";
 import type { Program } from "./program.ts";
 
 const TEXTURE_MAX_ANISOTROPY_EXT = 0x84fe;
-
-function allocate(gl: WebGL2RenderingContext): WebGLTexture {
-  const texture = gl.createTexture();
-  if (texture) return texture;
-  if (gl.isContextLost()) throw new ScenaError("WebGL context lost during texture upload.", { code: "CONTEXT_LOST" });
-  throw new ScenaError("The GPU could not allocate a texture.", { code: "GPU_LIMIT" });
-}
 
 const FOLD = `${HEAD}
 uniform ivec2 ratio;
@@ -109,7 +103,7 @@ export class Textures {
         this.finish(key, one, true);
         if (this.waiting.has(key) && !one.failed) break;
       }
-      pace.end();
+      if (this.isBusy) pace.end();
     }
     return [...this.waiting.values()].some((one) => !this.failureOf(one));
   }
@@ -127,6 +121,8 @@ export class Textures {
       if (one.failed) throw one.failed;
       return;
     }
+    // Let the GPU take the initial uploads while the page waits for its next turn.
+    this.pace.end();
     this.abandon(key);
     this.waiting.set(key, one);
   }

@@ -1,10 +1,18 @@
 import { ScenaError } from "../contract/error.ts";
 import type { Gpu } from "./gpu.ts";
 
+/** Allocate a texture or report the context failure before binding it. */
+export function allocate(gl: WebGL2RenderingContext): WebGLTexture {
+  const texture = gl.createTexture();
+  if (texture) return texture;
+  if (gl.isContextLost()) throw new ScenaError("WebGL context lost during texture upload.", { code: "CONTEXT_LOST" });
+  throw new ScenaError("The GPU could not allocate a texture.", { code: "GPU_LIMIT" });
+}
+
 /** A texture with one level and no mips: to draw into, or to hold data. */
 export function picture(gpu: Gpu, format: number, width: number, height: number, filter: number): WebGLTexture {
   const { gl } = gpu;
-  const texture = gl.createTexture();
+  const texture = allocate(gl);
   gpu.edit(texture);
   gl.texStorage2D(gl.TEXTURE_2D, 1, format, width, height);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);

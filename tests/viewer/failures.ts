@@ -1,5 +1,6 @@
 import { ScenaError, Viewer } from "../../src/index.ts";
-import { flat, opened } from "./staged.ts";
+import { sphere } from "../shapes.ts";
+import { both, counted, flat, framed, opened } from "./staged.ts";
 
 export function invalidSizes() {
   return [{ scale: 0 }, { scale: Infinity }, { most: NaN }, { most: -1 }, { most: 0.5 }].map((options) => {
@@ -52,6 +53,35 @@ export async function unobserved() {
     await viewer.ready(["another"]);
   } finally {
     console.error = log;
+    viewer.dispose();
+  }
+}
+
+export async function retryPalette() {
+  const viewer = opened();
+  try {
+    const mesh = sphere(0.8, [1, 0, 0], 8);
+    const slots = mesh.positions.length / 3 * 8;
+    viewer.mesh("left", { ...mesh, skin: { joints: new Uint16Array(slots), weights: new Uint8Array(slots) } });
+    await viewer.ready();
+    const pose = (bones: number) => framed(both(), { poses: { left: new Float32Array(bones * 12) } });
+    const first = pose(2), next = pose(1025);
+    viewer.draw(first);
+    const gl = viewer.canvas.getContext("webgl2")!;
+    let code;
+    Object.defineProperty(gl, "createTexture", { configurable: true, value: () => null });
+    try {
+      viewer.draw(next);
+    } catch (error) {
+      if (!(error instanceof ScenaError)) throw error;
+      code = error.code;
+    } finally {
+      Reflect.deleteProperty(gl, "createTexture");
+    }
+    const retry = counted(viewer, () => viewer.draw(next));
+    const same = counted(viewer, () => viewer.draw(next));
+    return { code, uploads: retry.texSubImage2D, repeated: same.texSubImage2D, gl: gl.getError() };
+  } finally {
     viewer.dispose();
   }
 }

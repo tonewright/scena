@@ -13,10 +13,10 @@ async function measure() {
     for (const line of said) {
       console.warn(JSON.stringify({ level: "warn", source: "scena", code: "BROWSER", message: summary(line) }));
     }
-    const { gpu, drawn, open: _, ...warm } = runs[RUNS - 1];
+    const { gpu, drawn, open: _, startup: __, ...warm } = runs[RUNS - 1];
     console.log(JSON.stringify({
       level: "info", source: "scena", code: "BENCHMARK", message: "Frame timings in milliseconds.",
-      gpu, drawn, samples: SAMPLES, open: runs.map(run => run.open), ...warm,
+      gpu, drawn, samples: SAMPLES, open: runs.map(run => run.open), startup: runs.map(run => run.startup), ...warm,
     }, (_, value) => typeof value === "number" ? Number(value.toFixed(2)) : value));
   } finally {
     await close();

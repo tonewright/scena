@@ -185,6 +185,10 @@ describe("a viewer", { timeout: 60_000 }, () => {
     for (const code of await tried("invalidSizes")) expect(code).toBe("INVALID_SIZE");
   });
 
+  it("retries a failed palette growth and batches full bone rows", async () => {
+    expect(await tried("retryPalette")).toEqual({ code: "GPU_LIMIT", uploads: 2, repeated: 0, gl: 0 });
+  });
+
   it("reports failed texture allocation before WebGL binds a null texture", async () => {
     expect(await tried("refusedTexture")).toEqual({ code: "GPU_LIMIT", gl: 0 });
   });
@@ -213,6 +217,10 @@ describe("a viewer", { timeout: 60_000 }, () => {
 
   it("draws with the shading named by until while one compiles, then redraws by itself", async () => {
     expect(await tried("until")).toEqual({ drawn: true, then: [255, 255, 0, 255] });
+  });
+
+  it("shares the upload budget across consecutive ready calls", async () => {
+    expect(await tried("consecutiveUploads")).toEqual({ most: 8, all: 22 });
   });
 
   it("uploads large textures in parts, each once the GPU has taken the last, and draws a frame when its own are there", async () => {

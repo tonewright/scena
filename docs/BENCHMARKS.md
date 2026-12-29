@@ -78,3 +78,13 @@ A missing timer or a disjoint clock still produces a null GPU time.
 
 GPU clock speed varies with load: one row differed by two thirds between days. To compare two versions, alternate their runs.
 No integrated GPU has been measured.
+
+## Reading startup and tail timings
+
+The three entries in `startup` correspond to the three `open` times. `setup` includes the viewer,
+mesh and initial textures. `waiting` includes outstanding uploads and compilation through `ready()`.
+`firstDraw` ends when the benchmark reads a pixel from the first picture. Setup and GPU work can overlap.
+
+For highlight, orbit, pose and reshape, `pageP95` and `gpuP95` report the nearest-rank 95th percentile
+of the same 60 frames as the medians. Compare repeated launches. The four-frame batches in this test
+can queue more work than a viewer that draws once per animation frame.

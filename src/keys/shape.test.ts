@@ -39,6 +39,19 @@ describe("shape keys", () => {
     expect(sent({ low: 1, high: 1, split: 1 })).toEqual([[10, 1], [4000, 1]]);
   });
 
+  it("batch adjacent moves but keep partial edits local", () => {
+    const count = 20_000;
+    const shape = new Shape(new Float32Array(count * 3), faces, [key("cloth", Array.from({ length: count }, (_, i) => i), 1)]);
+    const weights = new Map([["cloth", 1]]);
+    const first = shape.at(weights);
+    expect(first).toHaveLength(1);
+    expect(first[0].positions.length).toBe(count * 3);
+    shape.write("cloth", { from: count - 1, deltas: new Float32Array([3, 0, 0]) });
+    const [last] = shape.at(weights);
+    expect(last.first).toBeGreaterThan(0);
+    expect(last.positions.at(-3)).toBe(3);
+  });
+
   it("replace normals at any weight, and restore them at 0", () => {
     const shape = new Shape(rest, faces, [key("a", [1, 2], 1, 9)]);
     const [{ facing }] = shape.at(new Map([["a", 0.1]]));

@@ -1,6 +1,8 @@
 # Security
 
-Report vulnerabilities privately through **Security → Report a vulnerability** on GitHub.
+Use **Security → Report a vulnerability** on GitHub to report problems privately.
+If the button is unavailable, follow
+[Tonewright’s reporting instructions](https://github.com/tonewright/.github/blob/main/SECURITY.md) to request a private contact.
 Include the input, observed behaviour, browser and GPU. Attach only files you made yourself.
 Maintainers address fixes on `main`.
 

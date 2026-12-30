@@ -3,6 +3,10 @@
 For larger changes, check the [scope](docs/DESIGN.md#scope) and open an issue first.
 Follow the [code of conduct](CODE_OF_CONDUCT.md). Report sensitive problems [privately](SECURITY.md).
 
+For a rendering problem, include the revision, browser and GPU. Provide a small code sample with
+generated geometry and describe the expected image. Explain any reference image changes in the pull
+request.
+
 ## Setup
 
 Install Node.js 22.18 or later and Rust through rustup. Run from the repository root.

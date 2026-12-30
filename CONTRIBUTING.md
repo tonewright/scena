@@ -1,7 +1,7 @@
 # Contributing to Scena
 
 For larger changes, check the [scope](docs/DESIGN.md#scope) and open an issue first.
-Follow the [code of conduct](CODE_OF_CONDUCT.md). Report sensitive problems [privately](SECURITY.md).
+Follow the [code of conduct](https://github.com/tonewright/.github/blob/main/CODE_OF_CONDUCT.md). Report sensitive problems [privately](SECURITY.md).
 
 For a rendering problem, include the revision, browser and GPU. Provide a small code sample with
 generated geometry and describe the expected image. Explain any reference image changes in the pull

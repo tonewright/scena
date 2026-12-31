@@ -96,7 +96,8 @@ levels at four samples. Single-sample targets use a spatial threshold. Fine patt
 can remain visible on overlapping layers.
 
 For a sheer surface over an opaque object, set `composite: "over"` on its material.
-Scena draws these sheets after ordinary surfaces in the order supplied, inner to outer.
+Scena uploads changed materials together per shading, including those for sheets.
+It draws sheets after ordinary surfaces in the order supplied, inner to outer.
 A depth pass marks samples won by the nearest nonempty fragment of each draw.
 The blend pass consumes each stencil mark once, so coincident triangles cannot
 apply coverage twice. Earlier surfaces keep exact depth ties. This costs a second

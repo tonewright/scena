@@ -135,18 +135,16 @@ export class Renderer {
       this.hasOcclusion = true;
     }
 
+    const surfaces = this.surfaces.prepare(now, sheets, textures);
     this.finisher.begin(size.width, size.height);
     this.shadow.bind();
     if (depth) this.relief.bindForSurface(wanted.depth, closed);
     this.finisher.covering(() => {
-      this.surfaces.draw(now, textures);
+      surfaces.ordinary();
       if (outlined) this.outlines.draw(now, textures, this.surfaces);
     });
     if (inked && closed && frame.outline) this.relief.ink(frame.outline);
-    for (const item of sheets) {
-      const sheet = { ...all, items: [item] };
-      this.finisher.composite(() => this.surfaces.draw(sheet, textures));
-    }
+    for (const draw of surfaces.sheets) this.finisher.composite(draw);
     this.surfaces.sweep();
     this.heats.draw(all, this.meshes, textures);
     this.finisher.end(lit ? (frame.finish ?? {}) : { tone: false }, groundOf(now), size.scale);

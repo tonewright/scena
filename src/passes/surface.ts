@@ -119,6 +119,8 @@ class Look {
 
 const LINE = vertexOf(SHELL, SHELL_NEEDS);
 
+type Run = { look: Look; of: Item[] };
+
 /** The shadings, and the pass that draws a frame with them. */
 export class Surfaces {
   private readonly looks = new Map<string, Look>();
@@ -184,13 +186,17 @@ export class Surfaces {
     return show === undefined ? { reaches, closed, depth, detail } : { reaches: false, closed: false, depth: false, detail: false };
   }
 
-  draw({ frame, items }: Stage, textures: Textures): void {
+  /** Upload a frame's materials together. Each sheet replays its own run for depth and colour. */
+  prepare({ frame, items }: Stage, sheets: readonly Item[], textures: Textures) {
     const runs = this.runsOf(items);
-    for (const look of new Set(runs.map((run) => run.look))) {
+    const separate = this.runsOf(sheets, "separate");
+    const looks = new Set(runs.map((run) => run.look));
+    for (const { look } of separate) looks.add(look);
+    for (const look of looks) {
       look.slots.send();
       look.light(frame.scene);
     }
-    for (const { look, of } of runs) {
+    const draw = ({ look, of }: Run) => {
       const { program } = look;
       look.lit();
       drawEach(this.gpu, textures, program, of, ({ draw: { material, tint, shown } }) => {
@@ -199,7 +205,11 @@ export class Surfaces {
         if (!frame.show || shown === undefined || !textures.bind(UNITS.shown, shown)) return worn;
         return worn | WORN.shown | (textures.isSrgb(shown) ? WORN.shownSrgb : 0);
       });
-    }
+    };
+    return {
+      ordinary: () => runs.forEach(draw),
+      sheets: separate.map((run) => () => draw(run)),
+    };
   }
 
   /**
@@ -240,15 +250,15 @@ export class Surfaces {
     this.looks.clear();
   }
 
-  /** The draws in order, split where the shading changes, each material in its slot. */
-  private runsOf(items: readonly Item[]): { look: Look; of: Item[] }[] {
-    const runs: { look: Look; of: Item[] }[] = [];
+  /** Group ordinary draws by shading. Each sheet needs a separate depth pass. */
+  private runsOf(items: readonly Item[], mode: "group" | "separate" = "group"): Run[] {
+    const runs: Run[] = [];
     for (const item of items) {
       const look = this.worn(item.draw.material.shading);
       if (!look) continue;
       look.slots.want(item.draw.material);
       const last = runs[runs.length - 1];
-      if (last?.look === look) last.of.push(item);
+      if (mode === "group" && last?.look === look) last.of.push(item);
       else runs.push({ look, of: [item] });
     }
     return runs;

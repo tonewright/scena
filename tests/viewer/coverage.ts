@@ -1,7 +1,7 @@
 import { plain, ScenaError, Viewer } from "../../src/index.ts";
 import { contextOf } from "../../src/gpu/context.ts";
 import { sphere } from "../shapes.ts";
-import { framed, middle, opened, SIZE } from "./staged.ts";
+import { counted, framed, middle, opened, SIZE } from "./staged.ts";
 
 /** Two covered pixels per block of four for half opacity when no multisample format is available. */
 export async function singleSample() {
@@ -64,6 +64,8 @@ export async function overlappingSheets() {
     const blue = { mesh: "lining", material: plain.material({ colour: [0, 0, 1] }) };
     const green = { mesh: "middle", material: plain.material({ colour: [0, 1, 0], composite: "over", opacity: 0.5 }) };
     const red = { mesh: "fold", material: plain.material({ colour: [1, 0, 0], composite: "over", opacity: 0.5 }) };
+    const layered = framed([green, red, blue], { show: "unlit" });
+    const uploads = [0, 1].map(() => counted(viewer, () => viewer.draw(layered)).bufferSubData);
     const pixels = [];
     for (const draws of [[red, blue], [green, red, blue], [red, green, blue], [red, { ...blue, mesh: "left" }], [blue]]) {
       viewer.draw(framed(draws, { show: "unlit" }));
@@ -76,7 +78,7 @@ export async function overlappingSheets() {
       viewer.draw(framed(draws, { show: "unlit" }));
       picks.push(await viewer.pick(SIZE.width / 4, SIZE.height / 2));
     }
-    return { pixels, picks };
+    return { pixels, picks, uploads };
   } finally {
     viewer.dispose();
   }

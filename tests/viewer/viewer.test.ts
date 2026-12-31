@@ -255,6 +255,36 @@ describe("a viewer", { timeout: 60_000 }, () => {
     expect(await tried("sheets")).toEqual({ kept: ["b", "c", "d", "e"], large: false, still: true, small: false, lost: true });
   });
 
+  it("blends a sheet in linear light without a screen pattern or a second back face", async () => {
+    const [half, clear, full] = await tried("sheet");
+    for (let i = 0; i < 16; i += 4) {
+      expect(Math.abs(half[i] - 188)).toBeLessThanOrEqual(1);
+      expect(Math.abs(half[i + 2] - 188)).toBeLessThanOrEqual(1);
+      expect(half[i + 3]).toBe(255);
+      expect(clear.slice(i, i + 4)).toEqual([0, 0, 255, 255]);
+      expect(full.slice(i, i + 4)).toEqual([255, 0, 0, 255]);
+    }
+  });
+
+  it("resolves equal-depth folds once and keeps opaque depth across sheets", async () => {
+    const pixels = await tried("overlappingSheets");
+    // Linear weights of one half and one quarter encode to 188 and 137 in sRGB.
+    const half = [188, 0, 188, 255], blue = [0, 0, 255, 255];
+    const expected = [half, [188, 137, 137, 255], half, blue, blue];
+    for (const [i, pixel] of pixels.entries()) {
+      expect(pixel.every((value, c) => Math.abs(value - expected[i][c]) <= 1), JSON.stringify(pixels)).toBe(true);
+    }
+    expect(opened.said).toEqual([]);
+  });
+
+  it("respects cutouts on a sheet and rejects unknown modes", async () => {
+    const { pixels, failure } = await tried("sheetCoverage");
+    expect(pixels[0]).toEqual([0, 0, 255, 255]);
+    expect(Math.abs(pixels[1][0] - 188)).toBeLessThanOrEqual(1);
+    expect(Math.abs(pixels[1][2] - 188)).toBeLessThanOrEqual(1);
+    expect(failure).toEqual({ code: "INVALID_SHADING", message: "Unknown surface compositing mode." });
+  });
+
   it("preserves partial coverage without multisampling", async () => {
     expect(await tried("singleSample")).toEqual([0, 2, 4]);
   });

@@ -171,6 +171,9 @@ export class Surfaces {
     let [reaches, closed, depth, detail] = [false, false, false, false];
     this.stoodIn.clear();
     for (const { material } of draws) {
+      if (material.composite !== undefined && material.composite !== "over") {
+        throw new ScenaError("Unknown surface compositing mode.", { code: "INVALID_SHADING" });
+      }
       const look = this.worn(material.shading);
       if (!look) return null;
       reaches ||= look.reaches;
@@ -191,7 +194,7 @@ export class Surfaces {
       const { program } = look;
       look.lit();
       drawEach(this.gpu, textures, program, of, ({ draw: { material, tint, shown } }) => {
-        const worn = look.wear(textures, material);
+        const worn = look.wear(textures, material) | (material.composite === "over" ? WORN.over : 0);
         program.vec4("scena_tint", tint ? [...tint.colour, tint.share] : [0, 0, 0, 0]);
         if (!frame.show || shown === undefined || !textures.bind(UNITS.shown, shown)) return worn;
         return worn | WORN.shown | (textures.isSrgb(shown) ? WORN.shownSrgb : 0);

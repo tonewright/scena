@@ -100,7 +100,9 @@ export class Renderer {
       ...(over("lines") ? [this.lines] : []),
     ])) return false;
     textures.refresh();
-    const now = stage(gl, frame, this.meshes, size);
+    const all = stage(gl, frame, this.meshes, size);
+    const sheets = all.items.filter(item => item.draw.material.composite === "over");
+    const now = sheets.length ? { ...all, items: all.items.filter(item => !item.draw.material.composite) } : all;
     if (!this.memo.holds(now, textures)) {
       this.shadowKey = null;
       const foreground = now.items.some(({ draw }) => draw.material.screen === "foreground");
@@ -140,13 +142,17 @@ export class Renderer {
       this.surfaces.draw(now, textures);
       if (outlined) this.outlines.draw(now, textures, this.surfaces);
     });
-    this.surfaces.sweep();
     if (inked && closed && frame.outline) this.relief.ink(frame.outline);
-    this.heats.draw(now, this.meshes, textures);
+    for (const item of sheets) {
+      const sheet = { ...all, items: [item] };
+      this.finisher.composite(() => this.surfaces.draw(sheet, textures));
+    }
+    this.surfaces.sweep();
+    this.heats.draw(all, this.meshes, textures);
     this.finisher.end(lit ? (frame.finish ?? {}) : { tone: false }, groundOf(now), size.scale);
-    this.lines.draw(now, this.meshes);
+    this.lines.draw(all, this.meshes);
     gpu.array(null);
-    this.last = now;
+    this.last = all;
     return true;
   }
 

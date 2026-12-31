@@ -1,6 +1,6 @@
 # Scena’s design
 
-**Status:** built, 2026-12-29. Renderer scope, source layout and design trade-offs.
+**Status** · Built, 2026-12-31. Renderer scope, source layout and design trade-offs.
 
 ## Scope
 
@@ -32,6 +32,14 @@ behaviour in a [shading or layer](SHADINGS.md).
 | `passes` | Individual rendering passes over the posed geometry and resolved draws |
 | `viewer` | Canvas sizing, resource registration, pass order and redraws |
 | `flat`, `wire` | Separate entry points for texture inspection and payload decoding |
+
+## Camera input
+
+The [orbit controls](../src/camera/controls.ts) zoom immediately by default.
+Set `smoothZoom` to a function returning true to ease wheel input over 180 ms.
+The controls read this preference during motion. Wheel steps accumulate in log distance
+so magnification changes by the same ratio at every scale. Reversing starts from the
+visible distance. Dragging, focusing or assigning an orbit cancels the pending zoom.
 
 ## Frames and resources
 
@@ -86,6 +94,15 @@ Sorting transparent parts fails when they intersect. Scena uses alpha to select 
 samples, with up to four samples per pixel. A 2 × 2 dither pattern gives 17 coverage
 levels at four samples. Single-sample targets use a spatial threshold. Fine patterns
 can remain visible on overlapping layers.
+
+For a sheer surface over an opaque object, set `composite: "over"` on its material.
+Scena draws these sheets after ordinary surfaces in the order supplied, inner to outer.
+A depth pass marks samples won by the nearest nonempty fragment of each draw.
+The blend pass consumes each stencil mark once, so coincident triangles cannot
+apply coverage twice. Earlier surfaces keep exact depth ties. This costs a second
+draw and avoids stippling or double opacity on the two sides of a closed mesh.
+Sheets receive lighting and stay pickable. They contribute no shadow, relief or
+outline. Separate intersecting sheets still require a consistent draw order.
 
 Perspective outlines follow the projected normal and fade where its direction becomes
 undefined. Soft inner lines average crease strengths after testing depth and normals,

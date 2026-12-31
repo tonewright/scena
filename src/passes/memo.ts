@@ -11,11 +11,14 @@ export class Memo {
   private same = false;
 
   /** Whether `stage` has the same inputs as the last one. Remembers it either way. */
-  holds({ frame, items, width, height }: Stage, textures: Textures): boolean {
+  holds({ frame, items, width, height, centre, radius }: Stage, textures: Textures): boolean {
     this.at = 0;
     this.same = true;
     this.see(width);
     this.see(height);
+    // A non-casting sheet can still change the shadow projection bounds.
+    this.all(centre);
+    this.see(radius);
     this.all(frame.camera.projection);
     let stood: Float32Array | null = null;
     for (const { draw, geometry, first, count, placed } of items) {

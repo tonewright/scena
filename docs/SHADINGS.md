@@ -1,6 +1,6 @@
 # Writing a shading
 
-**Status:** built, 2026-12-29. GLSL inputs, screen queries, layers and troubleshooting.
+**Status:** built, 2026-12-31. GLSL inputs, screen queries, layers and troubleshooting.
 
 Start with the [toon example](../README.md#examples). Create a shading with `shading({ … })`,
 register it with `viewer.shading(look)` and bind textures and values with `look.material({ … })`.
@@ -146,6 +146,18 @@ vec3 n = mapped(s, vec3(way, sqrt(max(1.0 - dot(way, way), 0.0))));
 ```
 
 For a DirectX-style map with inverted green, negate `way.y` before calling `mapped`.
+
+## Sheer layers
+
+Use `composite: "over"` to mix a draw's colour with the surface behind it in linear
+light. Set `coverage: "blend"` when the base texture's alpha should also control
+opacity. Cutouts, the cut texture and the final surface opacity still apply.
+
+Submit separate sheets from inner to outer. Scena draws ordinary surfaces first
+and resolves each sheet's nearest visible sample once, even at a folded seam.
+An exact depth tie keeps the earlier draw. Sheets receive lighting and stay pickable.
+They do not cast shadows, add relief or draw outlines. Intersecting sheets may
+require splitting the geometry. Unknown modes raise `INVALID_SHADING`.
 
 ## Common problems
 

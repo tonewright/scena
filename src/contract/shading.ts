@@ -28,6 +28,9 @@ export type Material = {
   readonly colour?: Vec3;
   /** `solid` by default. */
   readonly coverage?: Coverage;
+  /** Composite the nearest surface of this draw over earlier draws in linear light.
+   * Composited draws follow opaque draws, without casting shadows or drawing outlines. */
+  readonly composite?: "over";
   /** The alpha at a cutout's edge, 0.5 by default. */
   readonly cutoff?: number;
   /** A mask texture: its red channel is 1 where the part exists. Usually added with `keep`. */

@@ -50,7 +50,7 @@ export function sampled(gpu: Gpu, width: number, height: number): { target: WebG
     const attachments = [
       [gl.R8, gl.COLOR_ATTACHMENT0],
       [gl.RGBA16F, gl.COLOR_ATTACHMENT1],
-      [gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT],
+      [gl.DEPTH24_STENCIL8, gl.DEPTH_STENCIL_ATTACHMENT],
     ] as const;
     for (const [format, at] of attachments) {
       const buffer = gl.createRenderbuffer();

@@ -39,7 +39,7 @@ layout(std140) uniform scena_View {
 export const VIEW_WORDS = 48 + 9 * 4;
 
 /** The bits of `scena_worn`: what a draw's material has. A shading's own textures use the bits from `own` on. */
-export const WORN = { base: 1, cut: 2, cutout: 4, blend: 8, shown: 16, shownSrgb: 32, nonCaster: 64, own: 7, foreground: 1 << 20, detail: 1 << 21 } as const;
+export const WORN = { base: 1, cut: 2, cutout: 4, blend: 8, shown: 16, shownSrgb: 32, nonCaster: 64, own: 7, foreground: 1 << 20, detail: 1 << 21, over: 1 << 22 } as const;
 
 /** A pixel's coverage, from the base colour's alpha and the cut. Every pass uses this rule. */
 export const COVERAGE = `

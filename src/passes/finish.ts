@@ -230,7 +230,7 @@ export class Finisher implements Pass {
     this.gpu.onto(this.sized(width, height).drawn.target, width, height);
     gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
     gl.clearColor(0, 0, 0, 1);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
   }
 
   // Blending to zero alpha on a multisampled float target can vary by one code between identical draws.
@@ -243,6 +243,36 @@ export class Finisher implements Pass {
     } finally {
       gl.drawBuffers([gl.NONE, gl.COLOR_ATTACHMENT1]);
       gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+    }
+  }
+
+  /** Resolve one sheet once, even when its folds overlap in arbitrary triangle order. */
+  composite(draw: () => void): void {
+    const { gl } = this.gpu;
+    try {
+      // Mark only samples where this sheet actually won the depth test.
+      // Equality alone would include ties with the opaque surface underneath.
+      gl.enable(gl.STENCIL_TEST);
+      gl.stencilFunc(gl.ALWAYS, 1, 1);
+      gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
+      gl.colorMask(false, false, false, false);
+      draw();
+      // Consume each mark once, including at a seam with coincident triangles.
+      gl.stencilFunc(gl.EQUAL, 1, 1);
+      gl.stencilOp(gl.KEEP, gl.KEEP, gl.ZERO);
+      gl.colorMask(true, true, true, true);
+      gl.depthFunc(gl.EQUAL);
+      gl.depthMask(false);
+      gl.enable(gl.BLEND);
+      // The finish buffer stores remaining transmittance in alpha.
+      gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE_MINUS_SRC_ALPHA);
+      draw();
+    } finally {
+      gl.disable(gl.STENCIL_TEST);
+      gl.disable(gl.BLEND);
+      gl.depthMask(true);
+      gl.depthFunc(gl.LESS);
+      gl.colorMask(true, true, true, true);
     }
   }
 

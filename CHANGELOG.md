@@ -4,6 +4,9 @@ Changes for programs that use Scena, newest first.
 
 ## Unreleased
 
+- Orbit controls accept a `smoothZoom` callback. Wheel input accounts for line and page units.
+- Use `composite: "over"` to blend a sheer surface in linear light after opaque draws.
+
 ## [0.1.0](https://github.com/tonewright/scena/releases/tag/v0.1.0) · 2026-12-29
 
 The first release pairs the WebGL 2 viewer with the optional Rust writer for wire format 1.

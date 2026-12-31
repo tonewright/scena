@@ -1,6 +1,6 @@
 # Scena’s design
 
-**Status** · Built, 2026-12-31. Renderer scope, source layout and design trade-offs.
+**Status:** built, 2026-12-31. Renderer scope, source layout and design trade-offs.
 
 ## Scope
 

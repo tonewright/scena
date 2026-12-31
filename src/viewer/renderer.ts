@@ -152,7 +152,8 @@ export class Renderer {
     this.finisher.end(lit ? (frame.finish ?? {}) : { tone: false }, groundOf(now), size.scale);
     this.lines.draw(all, this.meshes);
     gpu.array(null);
-    this.last = all;
+    // Picking breaks depth ties in draw order. Solids precede sheets in both passes.
+    this.last = sheets.length ? { ...all, items: [...now.items, ...sheets] } : all;
     return true;
   }
 

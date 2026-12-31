@@ -69,7 +69,14 @@ export async function overlappingSheets() {
       viewer.draw(framed(draws, { show: "unlit" }));
       pixels.push(await middle(viewer));
     }
-    return pixels;
+    const sheet = { ...red, mesh: "left", id: 1 };
+    const solid = { ...blue, mesh: "left", id: 2 };
+    const picks = [];
+    for (const draws of [[sheet, solid], [solid, sheet]]) {
+      viewer.draw(framed(draws, { show: "unlit" }));
+      picks.push(await viewer.pick(SIZE.width / 4, SIZE.height / 2));
+    }
+    return { pixels, picks };
   } finally {
     viewer.dispose();
   }

@@ -267,7 +267,8 @@ describe("a viewer", { timeout: 60_000 }, () => {
   });
 
   it("resolves equal-depth folds once and keeps opaque depth across sheets", async () => {
-    const pixels = await tried("overlappingSheets");
+    const { pixels, picks } = await tried("overlappingSheets");
+    expect(picks).toEqual([2, 2]);
     // Linear weights of one half and one quarter encode to 188 and 137 in sRGB.
     const half = [188, 0, 188, 255], blue = [0, 0, 255, 255];
     const expected = [half, [188, 137, 137, 255], half, blue, blue];

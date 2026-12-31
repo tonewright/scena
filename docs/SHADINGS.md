@@ -1,6 +1,6 @@
 # Writing a shading
 
-**Status** · Built, 2026-12-31. GLSL inputs, screen queries, layers and troubleshooting.
+**Status:** built, 2026-12-31. GLSL inputs, screen queries, layers and troubleshooting.
 
 Start with the [toon example](../README.md#examples). Create a shading with `shading({ … })`,
 register it with `viewer.shading(look)` and bind textures and values with `look.material({ … })`.

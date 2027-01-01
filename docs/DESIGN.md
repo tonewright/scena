@@ -1,6 +1,6 @@
 # Scena’s design
 
-**Status:** built, 2026-12-31. Renderer scope, source layout and design trade-offs.
+**Status:** built, 2027-01-01. Renderer scope, source layout and design trade-offs.
 
 ## Scope
 
@@ -138,6 +138,12 @@ Sorting transparent parts fails when they intersect. Scena uses alpha to select 
 samples, with up to four samples per pixel. A 2 × 2 dither pattern gives 17 coverage
 levels at four samples. Single-sample targets use a spatial threshold. Fine patterns
 can remain visible on overlapping layers.
+
+Surface shaders have one colour output. This avoids a second output layout that can
+force a driver to compile another shader on the first draw. For multisampling, the
+stencil marks samples that pass depth and coverage. One full-screen pass zeros their
+remaining transmittance and consumes the marks before sheer surfaces use the stencil.
+It leaves RGB untouched and saves a separate mask attachment.
 
 For a sheer surface over an opaque object, set `composite: "over"` on its material.
 Scena uploads changed materials together per shading, including those for sheets.

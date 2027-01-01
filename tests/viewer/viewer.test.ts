@@ -298,6 +298,15 @@ describe("a viewer", { timeout: 60_000 }, () => {
     expect(failure).toEqual({ code: "INVALID_SHADING", message: "Unknown surface compositing mode." });
   });
 
+  it("counts partial coverage once before blending a sheet and clears it on the next frame", async () => {
+    const [lining, sheet, together, again] = await tried("coveredSheet");
+    expect(Math.abs(lining - 128)).toBeLessThanOrEqual(1);
+    expect(Math.abs(sheet - 128)).toBeLessThanOrEqual(1);
+    expect(Math.abs(together - 191)).toBeLessThanOrEqual(1);
+    expect(again).toBe(lining);
+    expect(opened.said).toEqual([]);
+  });
+
   it("preserves partial coverage without multisampling", async () => {
     expect(await tried("singleSample")).toEqual([0, 2, 4]);
   });

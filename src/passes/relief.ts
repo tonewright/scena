@@ -93,7 +93,7 @@ void main() {
 const INK = `${READ}
 uniform sampler2D closed;
 uniform vec4 line;
-layout(location = 1) out vec4 ink;
+out vec4 ink;
 
 const float BREAK = 0.012;
 const float FOLD = 0.35;

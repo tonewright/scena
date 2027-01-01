@@ -39,7 +39,7 @@ export function targetOf(gpu: Gpu, colour: WebGLTexture | null, depth: WebGLText
   return target;
 }
 
-/** Output zero supplies alpha to coverage. Only the half-float colour at output one is read back. */
+/** Multisampled linear colour and depth with a per-sample stencil. */
 export function sampled(gpu: Gpu, width: number, height: number): { target: WebGLFramebuffer; buffers: WebGLRenderbuffer[] } {
   const { gl } = gpu;
   const target = gl.createFramebuffer();
@@ -48,8 +48,7 @@ export function sampled(gpu: Gpu, width: number, height: number): { target: WebG
   gl.bindFramebuffer(gl.FRAMEBUFFER, target);
   try {
     const attachments = [
-      [gl.R8, gl.COLOR_ATTACHMENT0],
-      [gl.RGBA16F, gl.COLOR_ATTACHMENT1],
+      [gl.RGBA16F, gl.COLOR_ATTACHMENT0],
       [gl.DEPTH24_STENCIL8, gl.DEPTH_STENCIL_ATTACHMENT],
     ] as const;
     for (const [format, at] of attachments) {
@@ -60,7 +59,6 @@ export function sampled(gpu: Gpu, width: number, height: number): { target: WebG
       gl.renderbufferStorageMultisample(gl.RENDERBUFFER, gpu.samples, format, width, height);
       gl.framebufferRenderbuffer(gl.FRAMEBUFFER, at, gl.RENDERBUFFER, buffer);
     }
-    gl.readBuffer(gl.COLOR_ATTACHMENT1);
     // Only check the largest framebuffer. Each check waits for the GPU.
     if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
       if (gl.isContextLost()) throw new ScenaError("Context lost allocating the picture.", { code: "CONTEXT_LOST" });

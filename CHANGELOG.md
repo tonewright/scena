@@ -4,6 +4,7 @@ Changes for programs that use Scena, newest first.
 
 ## Unreleased
 
+- Reduce first-draw stalls on Direct3D by keeping a single surface colour output.
 - Draw in a dedicated worker with `WorkerViewer` and `serveViewer`, or size an offscreen `Viewer` explicitly.
 - Capture a temporary frame without replacing the visible view.
 - Orbit controls accept a `smoothZoom` callback. Wheel input accounts for line and page units.

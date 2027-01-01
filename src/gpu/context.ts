@@ -1,8 +1,8 @@
 import { ScenaError } from "../contract/error.ts";
 
 /** A canvas's WebGL2 context, as every viewer opens it. */
-export function contextOf(canvas: HTMLCanvasElement): WebGL2RenderingContext {
-  const gl = canvas.getContext("webgl2", { alpha: true, antialias: false, depth: false, premultipliedAlpha: true });
+export function contextOf(canvas: HTMLCanvasElement | OffscreenCanvas): WebGL2RenderingContext {
+  const gl = canvas.getContext("webgl2", { alpha: true, antialias: false, depth: false, premultipliedAlpha: true }) as WebGL2RenderingContext | null;
   if (!gl) throw new ScenaError("This browser has no WebGL2, which Scena draws with.", { code: "CONTEXT_UNAVAILABLE" });
   // A canvas returns its existing context even if that context is lost, and calls on it then fail silently.
   if (gl.isContextLost()) throw new ScenaError("This canvas has lost its WebGL context. Use another canvas.", { code: "CONTEXT_LOST" });
@@ -15,14 +15,14 @@ export class Context {
   private readonly ended = new AbortController();
   private readonly again = new Set<() => void>();
 
-  constructor(private readonly canvas: HTMLCanvasElement) {
+  constructor(private readonly canvas: HTMLCanvasElement | OffscreenCanvas) {
     this.gl = contextOf(canvas);
   }
 
   /** Run `lost` when the browser takes the context away, and `back` when it is restored, before the callers of `restored`. */
   watch(lost: () => void, back: () => void): void {
     const { canvas, ended: { signal } } = this;
-    canvas.addEventListener("webglcontextlost", (event) => {
+    canvas.addEventListener("webglcontextlost", (event: Event) => {
       event.preventDefault();
       lost();
     }, { signal });
@@ -50,7 +50,7 @@ export class Context {
     this.ended.abort();
     // Nothing deleted is freed until the browser sends the commands on, and no later call would make it.
     this.gl.flush();
-    if (!this.canvas.isConnected) this.gl.getExtension("WEBGL_lose_context")?.loseContext();
+    if (!("isConnected" in this.canvas) || !this.canvas.isConnected) this.gl.getExtension("WEBGL_lose_context")?.loseContext();
   }
 }
 

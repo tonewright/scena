@@ -31,7 +31,7 @@ export class Gpu {
     // Enabling this extension lets a driver compile on its own threads.
     this.aside = gl.getExtension("KHR_parallel_shader_compile") !== null;
     const supported = (format: number) => gl.getInternalformatParameter(gl.RENDERBUFFER, format, gl.SAMPLES) as Int32Array | null;
-    this.samples = sampleCount(supported(gl.R8), supported(gl.RGBA16F), supported(gl.DEPTH24_STENCIL8));
+    this.samples = sampleCount(supported(gl.RGBA16F), supported(gl.DEPTH24_STENCIL8));
     const slanted = gl.getExtension("EXT_texture_filter_anisotropic");
     this.anisotropy = slanted ? Math.min(16, gl.getParameter(slanted.MAX_TEXTURE_MAX_ANISOTROPY_EXT) as number) : 1;
     this.side = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;

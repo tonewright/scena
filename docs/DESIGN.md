@@ -1,6 +1,6 @@
 # Scena’s design
 
-**Status:** built, 2026-12-31. Renderer scope, source layout and design trade-offs.
+**Status:** built, 2027-01-01. Renderer scope, source layout and design trade-offs.
 
 ## Scope
 
@@ -32,6 +32,52 @@ behaviour in a [shading or layer](SHADINGS.md).
 | `passes` | Individual rendering passes over the posed geometry and resolved draws |
 | `viewer` | Canvas sizing, resource registration, pass order and redraws |
 | `flat`, `wire` | Separate entry points for texture inspection and payload decoding |
+
+## Drawing in a worker
+
+Give the canvas a CSS size independent of its drawing buffer. Use a fresh canvas
+with no context. Bundle the following entry point as a dedicated worker with
+the same version of Scena as the page.
+
+```ts
+import { serveViewer } from "@tonewright/scena";
+serveViewer();
+```
+
+On the page, choose the renderer before transferring the visible canvas.
+
+```ts
+import { Viewer, WorkerViewer } from "@tonewright/scena";
+const spawn = () => new Worker(new URL("./drawing.worker.ts", import.meta.url), { type: "module" });
+const supported = WorkerViewer.supported(spawn);
+async function start(canvas: HTMLCanvasElement) {
+  return await supported
+    ? new WorkerViewer(canvas, spawn(), error => console.error(error.code))
+    : new Viewer(canvas);
+}
+```
+
+The probe tries WebGL 2 on a disposable transferred canvas. It returns false when
+unavailable or after five seconds. A transferred canvas cannot be reused, even
+after failure. Dispose the viewer to terminate its worker. Pending reads reject
+with `DISPOSED`. An asynchronous upload failure stops the viewer and reports its
+Scena error through the callback. A broken worker reports `WORKER_FAILED`.
+
+Use `frames`, `changed` and `drawn` to present. The page measures CSS pixels and
+samples the latest frame after the previous submission is acknowledged. Acknowledgement
+does not measure display refresh. Unchanged frame fields keep their identity on
+the worker. Meshes, shape keys and textures travel as copies of the supplied array
+ranges so the page retains its sources for `restored`. Framing boxes stay synchronous.
+Picking and captures return promises. Use a page viewer for synchronous drawing,
+projection, rays or texel painting.
+
+Both viewers accept a temporary frame in `capture(frame)`. The renderer queues
+readback and restores the previous draw without announcing a new frame.
+A paused worker source can still capture its last submission without advancing
+the frame loop. Restoring a nonzero size resumes drawing even at the previous size.
+For a worker that owns its own scene, construct `Viewer` with an `OffscreenCanvas`
+and call `resize(width, height)` in whole CSS pixels before drawing and on each
+resize. Either dimension may be zero to suspend drawing.
 
 ## Camera input
 
@@ -94,6 +140,12 @@ Sorting transparent parts fails when they intersect. Scena uses alpha to select 
 samples, with up to four samples per pixel. A 2 × 2 dither pattern gives 17 coverage
 levels at four samples. Single-sample targets use a spatial threshold. Fine patterns
 can remain visible on overlapping layers.
+
+Surface shaders have one colour output. This avoids a second output layout that can
+force a driver to compile another shader on the first draw. For multisampling, the
+stencil marks samples that pass depth and coverage. One full-screen pass zeros their
+remaining transmittance and consumes the marks before sheer surfaces use the stencil.
+It leaves RGB untouched and saves a separate mask attachment.
 
 For a sheer surface over an opaque object, set `composite: "over"` on its material.
 Scena uploads changed materials together per shading, including those for sheets.

@@ -28,6 +28,26 @@ export async function singleSample() {
   }
 }
 
+/** Black isolates transmittance from the final sRGB colour. */
+export async function coveredSheet() {
+  const viewer = opened();
+  try {
+    viewer.mesh("lining", sphere(0.7, [1, 0, 0], 16));
+    await viewer.ready();
+    const black = plain.material({ colour: [0, 0, 0], opacity: 0.5 });
+    const lining = { mesh: "lining", material: black };
+    const sheet = { mesh: "left", material: { ...black, composite: "over" as const } };
+    const alpha = [];
+    for (const draws of [[lining], [sheet], [lining, sheet], [lining]]) {
+      viewer.draw(framed(draws, { show: "unlit" }));
+      alpha.push((await middle(viewer))[3]);
+    }
+    return alpha;
+  } finally {
+    viewer.dispose();
+  }
+}
+
 /** A closed translucent mesh contributes once over its opaque lining. */
 export async function sheet() {
   const viewer = opened();

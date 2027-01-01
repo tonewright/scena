@@ -240,3 +240,14 @@ function checked<T extends string, V extends Kinds, S extends Kinds>(what: strin
   if (surface !== undefined && !/\bvoid\s+surface\s*\(/.test(surface)) refuse("has a surface with no `void surface(inout Surface s, Light l)`");
   return { base: { name, textures, values, scene, facts, surface: surface ?? null }, refuse };
 }
+
+// Only the declarations and shader sources cross a worker boundary.
+type Declaration = Omit<Shading, "lit" | "material" | "layers"> & { layers: Omit<Layer, "lit">[] };
+
+export function declaration({ lit: _lit, material: _material, layers, ...base }: Shading): Declaration {
+  return { ...base, layers: layers.map(({ lit: _lit, ...layer }) => layer) };
+}
+
+export function declared({ layers, ...base }: Declaration): Shading {
+  return worn({ ...base, layers: layers.map(layer => ({ ...layer, lit })) });
+}

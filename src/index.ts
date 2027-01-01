@@ -17,3 +17,6 @@ export { boxOf, type Box } from "./math/box.ts";
 export type { Mat4 } from "./math/matrix.ts";
 export type { Vec3, Vec4 } from "./math/vector.ts";
 export { css, toLinear, toSrgb } from "./colour/transfer.ts";
+
+export { WorkerViewer } from "./viewer/worker.ts";
+export { serveViewer } from "./viewer/serve.ts";

@@ -1,3 +1,4 @@
+import type { Placement } from "../contract/placement.ts";
 import { ScenaError } from "../contract/error.ts";
 import type { Draw, Frame } from "../contract/frame.ts";
 import type { Key, KeyRun, Mesh } from "../contract/mesh.ts";
@@ -64,13 +65,13 @@ type Waiting = { readonly names: readonly string[]; readonly all: boolean; reado
  * Draws textured models on a canvas. Add meshes, textures and shadings once, by name. Each frame then describes
  * everything to draw. Call `dispose` when you are done with it, or its memory stays in use.
  */
-export class Viewer {
+export class Viewer<C extends HTMLCanvasElement | OffscreenCanvas = HTMLCanvasElement> {
   private readonly context: Context;
   private renderer: Renderer | null;
   private readonly shadings = new Map<string, Shading>();
   private readonly loop = new Loop((now) => this.next(now));
   private readonly idle: Idle;
-  private readonly watching: ResizeObserver;
+  private readonly watching?: ResizeObserver;
   private readonly scale: number;
   private readonly most: number;
   private source: ((view: View) => Frame | null) | null = null;
@@ -89,7 +90,7 @@ export class Viewer {
    * Throws a `ScenaError` for invalid sizing or without WebGL2 and float render targets. Returns before shaders have compiled. CSS sets the
    * canvas's size.
    */
-  constructor(readonly canvas: HTMLCanvasElement, { shadings = [], scale = 2, most = DEFAULT_PIXEL_BUDGET }: Options = {}) {
+  constructor(readonly canvas: C, { shadings = [], scale = 2, most = DEFAULT_PIXEL_BUDGET }: Options = {}) {
     if (!Number.isFinite(scale) || scale <= 0) throw new ScenaError("Scale must be finite and positive.", { code: "INVALID_SIZE" });
     if (!Number.isSafeInteger(most) || most < 1) throw new ScenaError("Pixel budget must be a positive integer.", { code: "INVALID_SIZE" });
     this.context = new Context(canvas);
@@ -108,10 +109,11 @@ export class Viewer {
       this.poll();
       this.changed();
     });
-    this.measure();
+    if (!("clientWidth" in canvas)) return;
+    this.measure(canvas);
     this.watching = new ResizeObserver(() => {
       // Drawn at once, because a resized canvas is blank until it is.
-      const resized = this.measure();
+      const resized = this.measure(canvas);
       const drawn = (resized || this.owed) && this.next(performance.now());
       if (resized && !drawn && this.seen) this.drawNow(this.seen);
     });
@@ -283,23 +285,21 @@ export class Viewer {
 
   /** The box, in Scena's space, around meshes at rest or draws at their `place`; null if the viewer has none of them. */
   box(...of: readonly Target[]): Box | null {
-    return around(of.flatMap((one) => {
-      const { mesh, place } = stoodAs(one);
-      const held = this.renderer?.meshes.get(mesh);
-      return held ? [held.boxAt(place)] : [];
-    }));
+    return this.renderer ? bounds(this.renderer.meshes, of) : null;
   }
 
-  /** The current frame's pixels, at the drawing buffer's size. Waits for its shaders. Null if there is nothing to draw. */
-  async capture(): Promise<Picture | null> {
-    const frame = this.source?.(this.view(performance.now())) ?? this.given ?? this.seen;
+  /** The current frame's pixels, at the drawing buffer's size. Pass a temporary frame to capture it without publishing it. Null if there is nothing to draw. */
+  async capture(snapshot?: Frame): Promise<Picture | null> {
+    const frame = snapshot ?? this.source?.(this.view(performance.now())) ?? this.given ?? this.seen;
     if (!frame) return null;
-    if (!this.drawNow(frame)) {
+    if (!this.drawNow(frame, !snapshot)) {
       await this.once([...new Set(frame.draws.map(({ material }) => material.shading))], { all: true, hasTextures: (renderer) => !renderer.isWaiting(frame) });
-      if (!this.drawNow(frame)) return null;
+      if (!this.drawNow(frame, !snapshot)) return null;
     }
     const { width, height } = this.buffer();
-    const pixels = await this.renderer?.pixels(this.buffer());
+    const pending = this.renderer?.pixels(this.buffer());
+    if (snapshot && this.seen) this.drawNow(this.seen, false);
+    const pixels = await pending;
     if (!pixels) return null;
     const data = upright(pixels, width, height);
     // The canvas stores premultiplied colour, and an image file does not. In a glow the colour is brighter than its
@@ -319,7 +319,7 @@ export class Viewer {
   dispose(): void {
     this.loop.stop();
     this.idle.dispose();
-    this.watching.disconnect();
+    this.watching?.disconnect();
     if (this.polling !== null) clearTimeout(this.polling);
     for (const { failed } of this.waiting) failed(disposed());
     this.waiting = [];
@@ -329,11 +329,12 @@ export class Viewer {
     this.context.dispose();
   }
 
-  private drawNow(frame: Frame): boolean {
+  private drawNow(frame: Frame, publish = true): boolean {
     const { renderer } = this;
     if (!renderer || this.context.gl.isContextLost() || this.size.width === 0 || this.size.height === 0) return false;
     this.idle.busy();
     if (!renderer.draw(frame, this.buffer())) return false;
+    if (!publish) return true;
     this.seen = frame;
     for (const then of this.after) then();
     return true;
@@ -376,19 +377,35 @@ export class Viewer {
   }
 
   /** Match the drawing buffer to the canvas; whether it was another size. */
-  private measure(): boolean {
+  private measure(canvas: HTMLCanvasElement): boolean {
+    if (!this.fit(canvas.clientWidth, canvas.clientHeight)) return false;
+    if (canvas.clientWidth !== this.size.width || canvas.clientHeight !== this.size.height) {
+      // Without a CSS size the canvas would grow with each measurement.
+      canvas.style.width = `${this.size.width}px`;
+      canvas.style.height = `${this.size.height}px`;
+    }
+    return true;
+  }
+
+  /** Set an offscreen viewer's size in CSS pixels. Zero suspends drawing. */
+  resize(this: Viewer<OffscreenCanvas>, width: number, height: number): void {
+    if (![width, height].every(side => Number.isSafeInteger(side) && side >= 0)) {
+      throw new ScenaError("Invalid canvas size.", { code: "INVALID_SIZE" });
+    }
+    // A suspended canvas keeps its buffer. Resuming at the same size must
+    // still give the frame source a chance to finish an outstanding draw.
+    const resized = width !== this.size.width || height !== this.size.height;
+    if (this.fit(width, height) || (resized && width && height)) this.changed();
+  }
+
+  private fit(cssWidth: number, cssHeight: number): boolean {
     const { canvas } = this;
-    this.size = { width: canvas.clientWidth, height: canvas.clientHeight };
+    this.size = { width: cssWidth, height: cssHeight };
     if (this.size.width === 0 || this.size.height === 0) return false;
     const { width, height } = this.buffer();
     if (canvas.width === width && canvas.height === height) return false;
     canvas.width = width;
     canvas.height = height;
-    if (canvas.clientWidth !== this.size.width || canvas.clientHeight !== this.size.height) {
-      // Without a CSS size the canvas takes the size of its drawing buffer, and would grow with each measurement.
-      canvas.style.width = `${this.size.width}px`;
-      canvas.style.height = `${this.size.height}px`;
-    }
     return true;
   }
 
@@ -439,4 +456,12 @@ export class Viewer {
 
 function stoodAs(of: Target): Pick<Draw, "mesh" | "place"> {
   return typeof of === "string" ? { mesh: of } : of;
+}
+
+export function bounds(meshes: ReadonlyMap<string, Placement>, of: readonly Target[]): Box | null {
+  return around(of.flatMap((one) => {
+    const { mesh, place } = stoodAs(one);
+    const held = meshes.get(mesh);
+    return held ? [held.boxAt(place)] : [];
+  }));
 }

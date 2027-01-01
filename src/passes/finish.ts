@@ -13,6 +13,10 @@ const MAX_STOPS = 16;
 const MAX_GAIN = 8;
 const WHITE = [1, 1, 1] as const;
 
+const OPAQUE = `${HEAD}
+out vec4 opaque;
+void main() { opaque = vec4(0.0); }`;
+
 const BRIGHT = `${HEAD}
 in vec2 uv;
 uniform sampler2D picture;
@@ -212,54 +216,54 @@ type Buffers = {
 /** The multisampled linear-light buffer a picture is drawn in, and the final pass to the canvas. */
 export class Finisher implements Pass {
   readonly programs: readonly Program[];
+  private readonly opaque: Program | null;
   private readonly bright: Program;
   private readonly blur: Program;
   private readonly last: Program;
   private buffers: Buffers | null = null;
 
   constructor(private readonly gpu: Gpu) {
+    this.opaque = gpu.samples > 1 ? gpu.compile(covering("The covered samples", OPAQUE, {})) : null;
     this.bright = gpu.compile(covering("The bloom's threshold", BRIGHT, READS));
     this.blur = gpu.compile(covering("The bloom's blur", BLUR, READS));
     this.last = gpu.compile(covering("The finish", FINISH, READS));
-    this.programs = [this.bright, this.blur, this.last];
+    this.programs = [this.bright, this.blur, this.last, ...(this.opaque ? [this.opaque] : [])];
   }
 
   /** Clear a buffer of this size and draw to it from now on. */
   begin(width: number, height: number): void {
     const { gl } = this.gpu;
     this.gpu.onto(this.sized(width, height).drawn.target, width, height);
-    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
     gl.clearColor(0, 0, 0, 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
   }
 
-  // Blending to zero alpha on a multisampled float target can vary by one code between identical draws.
-  // Route coverage to a separate output so each surviving sample writes its colour and zero alpha directly.
-  covering(then: () => void): void {
-    const { gl } = this.gpu;
-    gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
-    try {
-      then();
-    } finally {
-      gl.drawBuffers([gl.NONE, gl.COLOR_ATTACHMENT1]);
-      gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
-    }
+  // Keep the same single output at link and draw. A second output can trigger synchronous
+  // shader compilation on first use. Blending to zero alpha instead can perturb float colour.
+  covering(draw: () => void): void {
+    const { gpu, opaque } = this;
+    if (!opaque) return draw();
+    const { gl } = gpu;
+    this.marked(() => {
+      gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+      try {
+        draw();
+      } finally {
+        gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+      }
+    }, () => {
+      // The sample mask already accounts for coverage. Only untouched samples transmit light.
+      gl.colorMask(false, false, false, true);
+      gpu.cover(opaque);
+    });
   }
 
   /** Resolve one sheet once, even when its folds overlap in arbitrary triangle order. */
   composite(draw: () => void): void {
     const { gl } = this.gpu;
-    try {
-      // Mark only samples where this sheet actually won the depth test.
-      // Equality alone would include ties with the opaque surface underneath.
-      gl.enable(gl.STENCIL_TEST);
-      gl.stencilFunc(gl.ALWAYS, 1, 1);
-      gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
-      gl.colorMask(false, false, false, false);
-      draw();
-      // Consume each mark once, including at a seam with coincident triangles.
-      gl.stencilFunc(gl.EQUAL, 1, 1);
-      gl.stencilOp(gl.KEEP, gl.KEEP, gl.ZERO);
+    // Depth equality alone would include ties with the opaque surface underneath.
+    gl.colorMask(false, false, false, false);
+    this.marked(draw, () => {
       gl.colorMask(true, true, true, true);
       gl.depthFunc(gl.EQUAL);
       gl.depthMask(false);
@@ -267,6 +271,20 @@ export class Finisher implements Pass {
       // The finish buffer stores remaining transmittance in alpha.
       gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE_MINUS_SRC_ALPHA);
       draw();
+    });
+  }
+
+  /** Mark samples that win depth, then consume each mark once, even at a seam. */
+  private marked(draw: () => void, resolve: () => void): void {
+    const { gl } = this.gpu;
+    try {
+      gl.enable(gl.STENCIL_TEST);
+      gl.stencilFunc(gl.ALWAYS, 1, 1);
+      gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
+      draw();
+      gl.stencilFunc(gl.EQUAL, 1, 1);
+      gl.stencilOp(gl.KEEP, gl.KEEP, gl.ZERO);
+      resolve();
     } finally {
       gl.disable(gl.STENCIL_TEST);
       gl.disable(gl.BLEND);
@@ -288,7 +306,7 @@ export class Finisher implements Pass {
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, whole);
     gl.blitFramebuffer(0, 0, width, height, 0, 0, width, height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, drawn.target);
-    gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1, gl.DEPTH_ATTACHMENT]);
+    gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT, gl.STENCIL_ATTACHMENT]);
 
     if (bloom && bloom.strength > 0) {
       const [across, down] = shrunk(width, height);

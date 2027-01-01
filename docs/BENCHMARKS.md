@@ -1,6 +1,6 @@
 # Scena benchmarks
 
-**Status:** record, 2026-12-29. How to measure startup, rendering and picking on a generated model.
+**Status:** record, 2027-01-01. How to measure startup, rendering and picking on a generated model.
 
 [Install Chromium](../CONTRIBUTING.md) and run `npm run bench`. The command prints a JSON
 report with timings in milliseconds. Check `gpu` and `drawn` for the renderer and buffer size.
@@ -47,3 +47,19 @@ a quarter of the vertices.
 | :--- | ---: | ---: | ---: | ---: |
 | Windows, D3D11 | 332.3 | 108.3 | 0.775 / 2.665 | 1.280 / 1.735 |
 | Ubuntu on WSL2, OpenGL over D3D12 | 584.2 | 101.8 | 0.830 / 3.550 | 1.290 / 4.175 |
+
+## 2027-01-01 · First draw with one surface output
+
+Four launches per revision in paired, alternating order used the generated scene
+at 2568 × 1636 on Windows with Chromium, ANGLE D3D11 and an RTX 4090.
+The two-output baseline used revision `afac5a8`. The single-output finisher uses
+a stencil pass to clear alpha on covered samples. The table gives medians across
+launches in milliseconds. First draw includes the readback on the first open.
+
+| Surface outputs | First open | First draw | Reopen | Orbit GPU median / p95 | Pose GPU median / p95 |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| Two | 222.2 | 93.1 | 86.0 | 0.680 / 2.010 | 0.690 / 2.135 |
+| One | 137.6 | 17.7 | 84.2 | 0.680 / 2.180 | 0.685 / 1.625 |
+
+First draw improved on this host. Median orbit cost held steady while orbit p95
+increased by 0.17 ms. These timings include driver caching and host variability.

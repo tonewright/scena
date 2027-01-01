@@ -13,7 +13,7 @@ in float heat;
 uniform vec2 ends;
 uniform vec4 low;
 uniform vec4 high;
-layout(location = 1) out vec4 drawn;
+out vec4 drawn;
 
 void main() {
   if (heat <= ends.x) discard;

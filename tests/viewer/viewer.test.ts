@@ -19,6 +19,21 @@ async function tried<K extends keyof Trials>(name: K): Promise<Awaited<ReturnTyp
 }
 
 describe("a viewer", { timeout: 60_000 }, () => {
+  it("matches worker pixels and picking through a temporary capture and resize", async () => {
+    expect(await tried("workerFrames")).toEqual({
+      available: true, same: true, picked: 7, empty: null, width: 250, failures: [],
+      source: true, placed: true, announcements: 0, paused: 250,
+    });
+  });
+
+  it("resumes a suspended offscreen draw at the same buffer size", async () => {
+    expect(await tried("resumeOffscreen")).toEqual({ hidden: 0, count: 1 });
+  });
+
+  it("rejects pending worker reads with typed failure and disposal codes", async () => {
+    expect(await tried("workerFailures")).toEqual({ failed: "INVALID_MESH", cancelled: "DISPOSED", codes: ["INVALID_MESH"] });
+  });
+
   it("smooths partial coverage at fractional scales without expanding the silhouette", async () => {
     for (const { scale, shape, intact, behind, raw, smooth } of await tried("fractionalCoverage")) {
       expect(shape).toBe(true);
@@ -286,6 +301,15 @@ describe("a viewer", { timeout: 60_000 }, () => {
     expect(Math.abs(pixels[1][0] - 188)).toBeLessThanOrEqual(1);
     expect(Math.abs(pixels[1][2] - 188)).toBeLessThanOrEqual(1);
     expect(failure).toEqual({ code: "INVALID_SHADING", message: "Unknown surface compositing mode." });
+  });
+
+  it("counts partial coverage once before blending a sheet and clears it on the next frame", async () => {
+    const [lining, sheet, together, again] = await tried("coveredSheet");
+    expect(Math.abs(lining - 128)).toBeLessThanOrEqual(1);
+    expect(Math.abs(sheet - 128)).toBeLessThanOrEqual(1);
+    expect(Math.abs(together - 191)).toBeLessThanOrEqual(1);
+    expect(again).toBe(lining);
+    expect(opened.said).toEqual([]);
   });
 
   it("preserves partial coverage without multisampling", async () => {

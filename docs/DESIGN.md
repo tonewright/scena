@@ -33,6 +33,50 @@ behaviour in a [shading or layer](SHADINGS.md).
 | `viewer` | Canvas sizing, resource registration, pass order and redraws |
 | `flat`, `wire` | Separate entry points for texture inspection and payload decoding |
 
+## Drawing in a worker
+
+Give the canvas a CSS size independent of its drawing buffer. Use a fresh canvas
+with no context. Bundle the following entry point as a dedicated worker with
+the same version of Scena as the page.
+
+```ts
+import { serveViewer } from "@tonewright/scena";
+serveViewer();
+```
+
+On the page, choose the renderer before transferring the visible canvas.
+
+```ts
+import { Viewer, WorkerViewer } from "@tonewright/scena";
+const spawn = () => new Worker(new URL("./drawing.worker.ts", import.meta.url), { type: "module" });
+const supported = WorkerViewer.supported(spawn);
+async function start(canvas: HTMLCanvasElement) {
+  return await supported
+    ? new WorkerViewer(canvas, spawn(), error => console.error(error.code))
+    : new Viewer(canvas);
+}
+```
+
+The probe tries WebGL 2 on a disposable transferred canvas. It returns false when
+unavailable or after five seconds. A transferred canvas cannot be reused, even
+after failure. Dispose the viewer to terminate its worker. Pending reads reject
+with `DISPOSED`. An asynchronous upload failure stops the viewer and reports its
+Scena error through the callback. A broken worker reports `WORKER_FAILED`.
+
+Use `frames`, `changed` and `drawn` to present. The page measures CSS pixels and
+samples the latest frame after the previous submission is acknowledged. Acknowledgement
+does not measure display refresh. Unchanged frame fields keep their identity on
+the worker. Meshes, shape keys and textures travel as copies of the supplied array
+ranges so the page retains its sources for `restored`. Framing boxes stay synchronous.
+Picking and captures return promises. Use a page viewer for synchronous drawing,
+projection, rays or texel painting.
+
+Both viewers accept a temporary frame in `capture(frame)`. The renderer queues
+readback and restores the previous draw without announcing a new frame.
+For a worker that owns its own scene, construct `Viewer` with an `OffscreenCanvas`
+and call `resize(width, height)` in whole CSS pixels before drawing and on each
+resize. Either dimension may be zero to suspend drawing.
+
 ## Camera input
 
 The [orbit controls](../src/camera/controls.ts) zoom immediately by default.

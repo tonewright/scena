@@ -4,6 +4,8 @@ Changes for programs that use Scena, newest first.
 
 ## Unreleased
 
+- Draw in a dedicated worker with `WorkerViewer` and `serveViewer`, or size an offscreen `Viewer` explicitly.
+- Capture a temporary frame without replacing the visible view.
 - Orbit controls accept a `smoothZoom` callback. Wheel input accounts for line and page units.
 - Use `composite: "over"` to blend a sheer surface in linear light after opaque draws.
 

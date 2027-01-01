@@ -19,6 +19,16 @@ async function tried<K extends keyof Trials>(name: K): Promise<Awaited<ReturnTyp
 }
 
 describe("a viewer", { timeout: 60_000 }, () => {
+  it("matches worker pixels and picking through a temporary capture and resize", async () => {
+    expect(await tried("workerFrames")).toEqual({
+      available: true, same: true, picked: 7, empty: null, width: 250, failures: [], source: true, placed: true,
+    });
+  });
+
+  it("rejects pending worker reads with typed failure and disposal codes", async () => {
+    expect(await tried("workerFailures")).toEqual({ failed: "INVALID_MESH", cancelled: "DISPOSED", codes: ["INVALID_MESH"] });
+  });
+
   it("smooths partial coverage at fractional scales without expanding the silhouette", async () => {
     for (const { scale, shape, intact, behind, raw, smooth } of await tried("fractionalCoverage")) {
       expect(shape).toBe(true);

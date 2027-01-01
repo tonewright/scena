@@ -30,7 +30,7 @@ export class Pace {
 
   /** Whether `bytes` more fit in this share. In a hidden page all do: nobody sees it stall, and its timers are slow. */
   fits(bytes: number): boolean {
-    return document.hidden || (!this.taking && this.sent + bytes <= SHARE);
+    return globalThis.document?.hidden || (!this.taking && this.sent + bytes <= SHARE);
   }
 
   spend(bytes: number): void {
@@ -42,14 +42,14 @@ export class Pace {
     // What was uploaded outside a share, such as a small texture, counts as one.
     if (!this.taking) this.end();
     const { gl } = this.gpu;
-    if (this.taking && !document.hidden && gl.getSyncParameter(this.taking, gl.SYNC_STATUS) === gl.UNSIGNALED) return false;
+    if (this.taking && !globalThis.document?.hidden && gl.getSyncParameter(this.taking, gl.SYNC_STATUS) === gl.UNSIGNALED) return false;
     this.rest();
     return true;
   }
 
   /** End the share. The viewer's next upload turn polls the fence without copying a pixel back to the page. */
   end(): void {
-    if (this.taking || this.sent === 0 || document.hidden) return;
+    if (this.taking || this.sent === 0 || globalThis.document?.hidden) return;
     const { gl } = this.gpu;
     // A pixel transfer prevents long delays after upload-only fences on Direct3D 11.
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.target);

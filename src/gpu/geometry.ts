@@ -1,23 +1,16 @@
 import { ScenaError } from "../contract/error.ts";
-import type { Key, KeyRun, Mesh, Space } from "../contract/mesh.ts";
-import { standing } from "../contract/stands.ts";
+import type { Key, KeyRun, Mesh } from "../contract/mesh.ts";
+import { Placement } from "../contract/placement.ts";
 import { ATTRIBUTES, BONES_A_ROW } from "../glsl/chunks.ts";
 import { UNITS } from "../glsl/units.ts";
 import { checkRun, Shape } from "../keys/shape.ts";
-import { boxOf, moved, type Box } from "../math/box.ts";
-import { multiply, type Mat4 } from "../math/matrix.ts";
 import type { Gpu } from "./gpu.ts";
 import { picture } from "./target.ts";
 
 let changes = 0;
 
 /** One mesh on the GPU: its buffers, its applied shape keys and its pose. */
-export class Geometry {
-  readonly space: Space;
-  readonly stands: Mat4;
-  /** Its box in its own space, and in Scena's. */
-  readonly own: Box;
-  readonly box: Box;
+export class Geometry extends Placement {
   readonly vertices: number;
   readonly count: number;
   /** A number unique to this mesh and shape. It changes whenever a key, a weight or the pose does. */
@@ -38,20 +31,15 @@ export class Geometry {
   private palette: { texture: WebGLTexture; capacity: number } | null = null;
   private bones = 0;
 
-  constructor(private readonly gpu: Gpu, private readonly name: string, mesh: Mesh) {
+  constructor(private readonly gpu: Gpu, name: string, mesh: Mesh) {
+    super(name, mesh);
     this.gl = gpu.gl;
     const { gl } = this;
     this.vertices = mesh.positions.length / 3;
     this.count = mesh.indices.length;
     this.checked(mesh);
-    this.space = mesh.space;
     this.skinned = mesh.skin !== undefined;
     this.rest = { positions: mesh.positions.slice(), normals: mesh.normals?.slice() ?? new Int8Array(0), tangents: mesh.tangents?.slice() ?? new Int8Array(0) };
-    this.own = mesh.box ?? boxOf(mesh.positions) ?? { min: [0, 0, 0], max: [0, 0, 0] };
-    this.stands = standing(mesh.space);
-    const box = moved(this.stands, this.own);
-    if (!box) throw new ScenaError(`The mesh ${name} has a box that is not finite.`, { code: "INVALID_MESH" });
-    this.box = box;
     this.wide = mesh.indices instanceof Uint32Array;
 
     this.vao = gl.createVertexArray();
@@ -83,19 +71,6 @@ export class Geometry {
     }
     this.buffer(gl.ELEMENT_ARRAY_BUFFER, mesh.indices);
     gpu.array(null);
-  }
-
-  /** The matrix from its own space to Scena's, after `place` in its own axes. */
-  standsAt(place: Mat4 | undefined): Mat4 {
-    return place ? multiply(this.stands, place) : this.stands;
-  }
-
-  /** Its box at rest in Scena's space, transformed by `place`. */
-  boxAt(place: Mat4 | undefined): Box {
-    if (!place) return this.box;
-    const box = moved(this.standsAt(place), this.own);
-    if (!box) throw new ScenaError(`The mesh ${this.name} is drawn with a place that is not finite.`, { code: "INVALID_MESH" });
-    return box;
   }
 
   /** Set its shape keys, replacing the ones it had. */

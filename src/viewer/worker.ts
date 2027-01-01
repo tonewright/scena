@@ -7,11 +7,10 @@ import type { Texture } from "../contract/texture.ts";
 import { disposed } from "../gpu/context.ts";
 import { Upload } from "./copy.ts";
 import { Loop } from "./loop.ts";
-import { changes, type Command, type Query, type Reply, type Result } from "./messages.ts";
+import { changes, workerFailure, type Command, type Query, type Reply, type Result } from "./messages.ts";
 import { bounds, type Options, type Picture, type Target, type View } from "./viewer.ts";
 
 type Waiting = { resolve(value: Result): void; reject(why: ScenaError): void };
-const failed = () => new ScenaError("Drawing worker failed.", { code: "WORKER_FAILED" });
 
 /**
  * Transfer a CSS-sized, unused canvas to a dedicated worker running serveViewer.
@@ -65,8 +64,8 @@ export class WorkerViewer {
     private readonly onFailure: (error: ScenaError) => void, { scale, most, shadings }: Options = {}) {
     this.watching = new ResizeObserver(() => this.measure());
     worker.onmessage = ({ data }: MessageEvent<Reply>) => this.receive(data);
-    worker.onerror = event => { event.preventDefault(); this.stop(failed()); };
-    worker.onmessageerror = () => this.stop(failed());
+    worker.onerror = event => { event.preventDefault(); this.stop(workerFailure()); };
+    worker.onmessageerror = () => this.stop(workerFailure());
     try {
       const surface = canvas.transferControlToOffscreen();
       this.send({ kind: "open", canvas: surface, options: { scale, most } }, [surface]);
@@ -75,7 +74,7 @@ export class WorkerViewer {
       for (const shading of shadings ?? []) this.shading(shading);
     } catch (reason) {
       this.dispose();
-      throw reason instanceof ScenaError ? reason : failed();
+      throw reason instanceof ScenaError ? reason : workerFailure();
     }
   }
 
@@ -93,7 +92,7 @@ export class WorkerViewer {
     try {
       this.worker.postMessage(command, buffers);
     } catch {
-      this.stop(failed());
+      this.stop(workerFailure());
     }
   }
 
@@ -134,7 +133,7 @@ export class WorkerViewer {
         for (const then of this.after) then();
         if (this.dirty) this.changed();
         break;
-      default: this.stop(failed());
+      default: this.stop(workerFailure());
     }
   }
 

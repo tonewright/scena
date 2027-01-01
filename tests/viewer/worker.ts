@@ -1,4 +1,4 @@
-import { layer, layered, plain, WorkerViewer, type ScenaError } from "../../src/index.ts";
+import { layer, layered, plain, Viewer, WorkerViewer, type ScenaError } from "../../src/index.ts";
 import { sphere } from "../shapes.ts";
 import { both, framed, opened } from "./staged.ts";
 
@@ -49,10 +49,16 @@ export async function workerFrames() {
     viewer.canvas.style.width = "250px";
     await resized;
     const picture = await viewer.capture();
+    // A paused source falls back to the last frame for readback only.
+    viewer.frames(() => null);
+    let announcements = 0;
+    const stop = viewer.drawn(() => announcements++);
+    const paused = await viewer.capture();
+    stop();
     const next = drawn(viewer);
     viewer.frames(() => ({ ...frame, draws: [] }));
     await next;
-    return { available, same, picked, empty: await viewer.pick(...point), width: picture?.width, failures,
+    return { available, announcements, paused: paused?.width, same, picked, empty: await viewer.pick(...point), width: picture?.width, failures,
       source: left.positions.length > 0, placed: JSON.stringify(viewer.box("left")) === JSON.stringify(direct.box("left")) };
   } finally {
     viewer.dispose();
@@ -71,6 +77,25 @@ export async function workerFailures() {
     const reading = other.ready().catch(code);
     other.dispose();
     return { failed, cancelled: await reading, codes };
+  } finally {
+    viewer.dispose();
+  }
+}
+
+export async function resumeOffscreen() {
+  const viewer = new Viewer(new OffscreenCanvas(200, 160), { scale: 1 });
+  try {
+    await viewer.ready();
+    viewer.resize(200, 160);
+    viewer.resize(0, 0);
+    let count = 0;
+    viewer.drawn(() => count++);
+    viewer.frames(() => framed([]));
+    await new Promise(requestAnimationFrame);
+    const hidden = count;
+    viewer.resize(200, 160);
+    await new Promise(requestAnimationFrame);
+    return { hidden, count };
   } finally {
     viewer.dispose();
   }

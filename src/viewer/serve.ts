@@ -2,7 +2,7 @@ import { Context } from "../gpu/context.ts";
 import { ScenaError } from "../contract/error.ts";
 import type { Frame } from "../contract/frame.ts";
 import { declared } from "../contract/shading.ts";
-import type { Command, Query, Reply, Result } from "./messages.ts";
+import { workerFailure, type Command, type Query, type Reply, type Result } from "./messages.ts";
 import { Viewer } from "./viewer.ts";
 
 /** Call once in a dedicated worker paired with a WorkerViewer from this version of Scena. */
@@ -17,14 +17,19 @@ export function serveViewer(): void {
   function failed(reason: unknown, id?: number) {
     if (stopped) return;
     if (id === undefined) stopped = true;
-    const error = reason instanceof ScenaError ? reason : new ScenaError("Drawing worker failed.", { code: "WORKER_FAILED" });
+    const error = reason instanceof ScenaError ? reason : workerFailure();
     send({ kind: "failure", id, error: error.toJSON() });
   }
   async function answer(query: Query): Promise<Result> {
     switch (query.kind) {
       case "ready": return viewer.ready(query.names);
       case "pick": return viewer.pick(query.x, query.y);
-      case "capture": return viewer.capture(query.frame);
+      case "capture": {
+        // A paused source can still read the last submission. Passing no
+        // snapshot would acknowledge a frame the page never submitted.
+        const snapshot = query.frame ?? frame;
+        return snapshot ? viewer.capture(snapshot) : null;
+      }
     }
   }
   function receive(command: Command) {

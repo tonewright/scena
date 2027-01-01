@@ -392,7 +392,10 @@ export class Viewer<C extends HTMLCanvasElement | OffscreenCanvas = HTMLCanvasEl
     if (![width, height].every(side => Number.isSafeInteger(side) && side >= 0)) {
       throw new ScenaError("Invalid canvas size.", { code: "INVALID_SIZE" });
     }
-    if (this.fit(width, height)) this.changed();
+    // A suspended canvas keeps its buffer. Resuming at the same size must
+    // still give the frame source a chance to finish an outstanding draw.
+    const resized = width !== this.size.width || height !== this.size.height;
+    if (this.fit(width, height) || (resized && width && height)) this.changed();
   }
 
   private fit(cssWidth: number, cssHeight: number): boolean {

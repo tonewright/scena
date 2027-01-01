@@ -21,8 +21,13 @@ async function tried<K extends keyof Trials>(name: K): Promise<Awaited<ReturnTyp
 describe("a viewer", { timeout: 60_000 }, () => {
   it("matches worker pixels and picking through a temporary capture and resize", async () => {
     expect(await tried("workerFrames")).toEqual({
-      available: true, same: true, picked: 7, empty: null, width: 250, failures: [], source: true, placed: true,
+      available: true, same: true, picked: 7, empty: null, width: 250, failures: [],
+      source: true, placed: true, announcements: 0, paused: 250,
     });
+  });
+
+  it("resumes a suspended offscreen draw at the same buffer size", async () => {
+    expect(await tried("resumeOffscreen")).toEqual({ hidden: 0, count: 1 });
   });
 
   it("rejects pending worker reads with typed failure and disposal codes", async () => {

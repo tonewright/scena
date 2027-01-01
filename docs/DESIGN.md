@@ -73,6 +73,8 @@ projection, rays or texel painting.
 
 Both viewers accept a temporary frame in `capture(frame)`. The renderer queues
 readback and restores the previous draw without announcing a new frame.
+A paused worker source can still capture its last submission without advancing
+the frame loop. Restoring a nonzero size resumes drawing even at the previous size.
 For a worker that owns its own scene, construct `Viewer` with an `OffscreenCanvas`
 and call `resize(width, height)` in whole CSS pixels before drawing and on each
 resize. Either dimension may be zero to suspend drawing.

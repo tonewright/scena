@@ -1,9 +1,13 @@
-import type { ScenaError } from "../contract/error.ts";
+import { ScenaError } from "../contract/error.ts";
 import type { Frame } from "../contract/frame.ts";
 import type { Key, KeyRun, Mesh } from "../contract/mesh.ts";
 import type { declaration } from "../contract/shading.ts";
 import type { Texture } from "../contract/texture.ts";
 import type { Options, Picture } from "./viewer.ts";
+
+export function workerFailure() {
+  return new ScenaError("Drawing worker failed.", { code: "WORKER_FAILED" });
+}
 
 export type Query =
   | { kind: "ready"; names?: readonly string[] }
